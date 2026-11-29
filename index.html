@@ -1368,7 +1368,7 @@ body.dark .est-table tr:hover td{background:rgba(255,255,255,.03);}
             </button>
           </div>
         </div>
-        <div style="font-size:.82rem;color:var(--text-light);margin-bottom:1rem">Empresas, escolas, instituições e projetos parceiros da clínica: contato, especialidades e valores acordados, vigência e status da negociação.</div>
+        <div style="font-size:.82rem;color:var(--text-light);margin-bottom:1rem">Empresas, escolas, instituições e projetos parceiros da clínica: contato, especialidades e valores acordados, data final e status da negociação.</div>
         <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:1rem">
           <input class="form-input" id="parc-f-q" placeholder="Buscar por parceiro, contato ou serviço" style="flex:2;min-width:200px" oninput="parcRender()">
           <select class="form-select" id="parc-f-st" style="flex:1;min-width:150px" onchange="parcRender()">
@@ -1379,8 +1379,8 @@ body.dark .est-table tr:hover td{background:rgba(255,255,255,.03);}
             <option value="Encerrada">🔴 Encerrada</option>
           </select>
           <select class="form-select" id="parc-f-reav" style="flex:1;min-width:170px" onchange="parcRender()">
-            <option value="">Qualquer reavaliação</option>
-            <option value="alerta">Vencimento/reavaliação próximo ou vencido</option>
+            <option value="">Qualquer vencimento</option>
+            <option value="alerta">Vencimento próximo ou vencido</option>
           </select>
         </div>
         <div class="stats-grid parc-stats" style="margin-bottom:1rem">
@@ -1388,7 +1388,7 @@ body.dark .est-table tr:hover td{background:rgba(255,255,255,.03);}
           <div class="stat-card"><div class="stat-label">🟡 Em avaliação</div><div class="stat-value" id="parc-n-aval">—</div></div>
           <div class="stat-card"><div class="stat-label">🟢 Ativas</div><div class="stat-value" id="parc-n-ativa">—</div></div>
           <div class="stat-card"><div class="stat-label">🔴 Encerradas</div><div class="stat-value" id="parc-n-enc">—</div></div>
-          <div class="stat-card"><div class="stat-label">⏰ Vencimento/reavaliação (próx. 30 dias ou vencido)</div><div class="stat-value" id="parc-n-alerta">—</div></div>
+          <div class="stat-card"><div class="stat-label">⏰ Vencimento (próx. 30 dias ou vencido)</div><div class="stat-value" id="parc-n-alerta">—</div></div>
         </div>
         <div class="card" style="padding:0;overflow:hidden;margin-top:.5rem">
           <div class="data-table fin-table-desktop" id="parc-table"></div>
@@ -2443,7 +2443,6 @@ body.dark .est-table tr:hover td{background:rgba(255,255,255,.03);}
       <div class="form-group"><label class="form-label">Data final da parceria <span style="font-weight:400;color:var(--text-lighter)">(gera alerta)</span></label><input class="form-input" type="date" id="parc-fim"></div>
     </div>
     <div class="form-row">
-      <div class="form-group"><label class="form-label">Prazo para Reavaliação</label><input class="form-input" type="date" id="parc-reav"></div>
       <div class="form-group"><label class="form-label">Status da Parceria</label>
         <select class="form-select" id="parc-status">
           <option value="A contactar">🔵 A contactar</option>
@@ -7217,15 +7216,6 @@ function parcDiasAte(dataStr) {
   const hoje = new Date(toDateStrLocal(new Date()) + 'T12:00:00');
   return Math.round((new Date(dataStr + 'T12:00:00') - hoje) / 86400000);
 }
-// Retorna null (sem alerta) ou {nivel:'venc'|'prox', dias, txt}. Parcerias encerradas nunca alertam.
-function parcReavInfo(p, janela) {
-  if(p.status === 'Encerrada' || !p.reavaliacao) return null;
-  const lim = janela == null ? PARC_DIAS_ALERTA : janela;
-  const d = parcDiasAte(p.reavaliacao);
-  if(d < 0) return {nivel:'venc', dias:d, txt:`⚠ Reavaliação vencida há ${-d} dia(s)`};
-  if(d <= lim) return {nivel:'prox', dias:d, txt: d === 0 ? '⏰ Reavaliar hoje' : `⏰ Reavaliar em ${d} dia(s)`};
-  return null;
-}
 // Vencimento da parceria = data final cadastrada
 function parcFimInfo(p, janela) {
   if(p.status === 'Encerrada' || !p.dataFim) return null;
@@ -7237,7 +7227,7 @@ function parcFimInfo(p, janela) {
 }
 function parcRank(p) {
   if(p.status === 'Encerrada') return 3;
-  const a = [parcReavInfo(p), parcFimInfo(p)].filter(Boolean);
+  const a = [parcFimInfo(p)].filter(Boolean);
   return !a.length ? 2 : a.some(i => i.nivel === 'venc') ? 0 : 1;
 }
 function parcValoresMap(p) {
@@ -7277,14 +7267,14 @@ function parcRender() {
   set('parc-n-aval', _parcs.filter(p => st(p) === 'Em avaliação').length);
   set('parc-n-ativa', _parcs.filter(p => st(p) === 'Ativa').length);
   set('parc-n-enc', _parcs.filter(p => st(p) === 'Encerrada').length);
-  set('parc-n-alerta', _parcs.filter(p => parcReavInfo(p) || parcFimInfo(p)).length);
+  set('parc-n-alerta', _parcs.filter(p => parcFimInfo(p)).length);
 
   const q = _pv('parc-f-q').toLowerCase(), fst = _pv('parc-f-st'), freav = _pv('parc-f-reav');
   let lista = _parcs.filter(p =>
     (!q || [p.empresa, p.contato, p.telefone, p.email, (p.servicos||[]).join(' '), p.observacoes].some(x => (x||'').toLowerCase().includes(q)))
     && (!fst || st(p) === fst)
-    && (!freav || parcReavInfo(p) || parcFimInfo(p)));
-  lista.sort((a,b) => parcRank(a) - parcRank(b) || (a.dataFim||a.reavaliacao||'9999').localeCompare(b.dataFim||b.reavaliacao||'9999') || (a.empresa||'').localeCompare(b.empresa||'','pt'));
+    && (!freav || parcFimInfo(p)));
+  lista.sort((a,b) => parcRank(a) - parcRank(b) || (a.dataFim||'9999').localeCompare(b.dataFim||'9999') || (a.empresa||'').localeCompare(b.empresa||'','pt'));
 
   if(!lista.length) {
     const vazio = _parcs.length
@@ -7296,10 +7286,9 @@ function parcRender() {
   }
 
   const vigHtml = p => {
-    const f = parcFimInfo(p), r = parcReavInfo(p);
+    const f = parcFimInfo(p);
     return `<div style="color:var(--text-light)">Início: ${p.dataInicio ? formatDate(p.dataInicio) : '—'}</div>`
-      + `<div>Final: ${p.dataFim ? formatDate(p.dataFim) : '—'}${f ? `<span class="parc-reav-${f.nivel}">${f.txt}</span>` : ''}</div>`
-      + (p.reavaliacao ? `<div style="color:var(--text-light)">Reavaliação: ${formatDate(p.reavaliacao)}${r ? `<span class="parc-reav-${r.nivel}">${r.txt}</span>` : ''}</div>` : '');
+      + `<div>Final: ${p.dataFim ? formatDate(p.dataFim) : '—'}${f ? `<span class="parc-reav-${f.nivel}">${f.txt}</span>` : ''}</div>`;
   };
   const espHtml = p => {
     const vals = parcValoresMap(p);
@@ -7422,7 +7411,7 @@ function parcAbrir(id) {
   _parcVals = {};
   (p?.valoresEsp || []).forEach(x => { if(x && x.nome && parseFloat(x.valor) > 0) _parcVals[String(x.nome).toLowerCase()] = x.valor; });
   set('parc-nova-esp', '');
-  set('parc-inicio', p?.dataInicio); set('parc-fim', p?.dataFim); set('parc-reav', p?.reavaliacao);
+  set('parc-inicio', p?.dataInicio); set('parc-fim', p?.dataFim);
   set('parc-status', p ? (PARC_STATUS.includes(p.status) ? p.status : 'Ativa') : 'A contactar');
   set('parc-obs', p?.observacoes);
   document.getElementById('parc-excluir-btn').style.display = p ? 'inline-flex' : 'none';
@@ -7437,14 +7426,13 @@ async function salvarParceria() {
   if(!empresa) { showToast('Informe o nome da empresa/instituição.', 'error'); return; }
   const email = _pv('parc-email');
   if(email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { showToast('E-mail do contato inválido.', 'error'); return; }
-  const inicio = _pv('parc-inicio'), fim = _pv('parc-fim'), reav = _pv('parc-reav');
+  const inicio = _pv('parc-inicio'), fim = _pv('parc-fim');
   if(inicio && fim && fim < inicio) { showToast('A data final não pode ser anterior à data de início.', 'error'); return; }
-  if(inicio && reav && reav < inicio) { showToast('O prazo de reavaliação não pode ser anterior à data de início.', 'error'); return; }
   const data = {
     empresa, contato: _pv('parc-contato'), telefone: _pv('parc-tel'), email,
     servicos: [..._parcSel],
     valoresEsp: _parcSel.map(n => ({nome: n, valor: Math.max(0, parseFloat(_parcVals[n.toLowerCase()]) || 0)})),
-    dataInicio: inicio, dataFim: fim, reavaliacao: reav,
+    dataInicio: inicio, dataFim: fim,
     status: _pv('parc-status') || 'A contactar',
     observacoes: _pv('parc-obs'),
     updatedAt: firebase.firestore.FieldValue.serverTimestamp()
@@ -7485,17 +7473,17 @@ async function excluirParceriaRapido(id) {
 
 function exportarParceriasCSV() {
   if(!_parcs.length) { showToast('Nenhuma parceria para exportar.', 'error'); return; }
-  const linhas = [['Empresa/Instituição','Contato','Telefone','E-mail','Especialidades','Valores por especialidade','Início','Data final','Reavaliação','Status','Observações']];
+  const linhas = [['Empresa/Instituição','Contato','Telefone','E-mail','Especialidades','Valores por especialidade','Início','Data final','Status','Observações']];
   [..._parcs].sort((a,b) => (a.empresa||'').localeCompare(b.empresa||'','pt')).forEach(p => {
     const vals = parcValoresMap(p);
     const valTxt = (p.servicos||[]).filter(s => vals[String(s).toLowerCase()] > 0).map(s => `${s}: ${formatMoney(vals[String(s).toLowerCase()])}`).join('; ');
-    linhas.push([p.empresa||'', p.contato||'', p.telefone||'', p.email||'', (p.servicos||[]).join('; '), valTxt, p.dataInicio ? formatDate(p.dataInicio) : '', p.dataFim ? formatDate(p.dataFim) : '', p.reavaliacao ? formatDate(p.reavaliacao) : '', p.status||'Ativa', p.observacoes||'']);
+    linhas.push([p.empresa||'', p.contato||'', p.telefone||'', p.email||'', (p.servicos||[]).join('; '), valTxt, p.dataInicio ? formatDate(p.dataInicio) : '', p.dataFim ? formatDate(p.dataFim) : '', p.status||'Ativa', p.observacoes||'']);
   });
   baixarCSV(linhas, `parcerias_${toDateStrLocal(new Date())}.csv`);
   showToast('Exportação gerada!', 'success');
 }
 
-// Dashboard → card Alertas: data final (vencimento) e reavaliação, vencidas ou dentro da janela padrão de avisos (DIAS_AVISO)
+// Dashboard → card Alertas: data final (vencimento), vencida ou dentro da janela padrão de avisos (DIAS_AVISO)
 function parcAbrirAba() {
   showPage('parcerias', document.querySelector('.nav-item[onclick*="\'parcerias\'"]'));
 }
@@ -7512,15 +7500,6 @@ async function carregarAlertasParcerias() {
           icon:'🤝', title: fim.dias < 0 ? `Parceria vencida há ${-fim.dias} dia(s)` : `Vencimento da parceria: ${quandoTxt(fim.dias)}`,
           sub:`${escH(p.empresa||'—')} · data final ${formatDate(p.dataFim)}`,
           right: fim.dias < 0 ? '⚠ Vencida' : '', rightColor:'var(--danger)',
-          action:'parcAbrirAba()', actionLabel:'Ver'
-        })});
-      }
-      const reav = parcReavInfo(p, DIAS_AVISO);
-      if(reav) {
-        out.push({ordem: p.reavaliacao, html: alertaHtml({
-          icon:'🤝', title:`Parceria: ${reav.dias < 0 ? 'reavaliação vencida há ' + (-reav.dias) + ' dia(s)' : 'reavaliar ' + quandoTxt(reav.dias)}`,
-          sub:`${escH(p.empresa||'—')} · prazo ${formatDate(p.reavaliacao)}`,
-          right: reav.dias < 0 ? '⚠ Vencida' : '', rightColor:'var(--danger)',
           action:'parcAbrirAba()', actionLabel:'Ver'
         })});
       }
