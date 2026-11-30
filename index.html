@@ -15,6 +15,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-storage-compat.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <style>
 :root {
@@ -713,6 +714,7 @@ body.dark .est-table tr:hover td{background:rgba(255,255,255,.03);}
     <div class="form-group"><label class="form-label">E-mail</label><input class="form-input" id="login-email" type="email" placeholder="admin@athos.com.br"></div>
     <div class="form-group"><label class="form-label">Senha</label><input class="form-input" id="login-senha" type="password" placeholder="••••••••"></div>
     <button class="login-btn" onclick="doLogin()">Entrar</button>
+    <div style="text-align:center;margin-top:.75rem"><a href="#" onclick="esqueciSenha();return false;" style="font-size:.78rem;color:var(--gold-dark);text-decoration:none">Esqueci minha senha</a></div>
     <div class="login-error" id="login-error"></div>
   </div>
 </div>
@@ -734,6 +736,7 @@ body.dark .est-table tr:hover td{background:rgba(255,255,255,.03);}
       <div class="nav-item" onclick="showPage('turnos',this)"><span class="nav-icon">◴</span>Turnos</div>
       <div class="sb-group">Gestão</div>
       <div class="nav-item" onclick="showPage('profissionais',this)"><span class="nav-icon">⊙</span>Profissionais</div>
+      <div class="nav-item" onclick="showPage('docprof',this)"><span class="nav-icon">🗂</span>Documentos</div>
       <div class="nav-item" onclick="showPage('planos',this)"><span class="nav-icon">◫</span>Planos e Pacotes</div>
       <div class="nav-item" onclick="showPage('financeiro',this)"><span class="nav-icon">⊟</span>Financeiro</div>
       <div class="nav-item" onclick="showPage('repasses',this)"><span class="nav-icon">⇄</span>Repasses a Parceiros</div>
@@ -742,6 +745,7 @@ body.dark .est-table tr:hover td{background:rgba(255,255,255,.03);}
       <div class="nav-item" onclick="showPage('lembretes',this)"><span class="nav-icon">◷</span>Lembretes</div>
       <div class="nav-item" onclick="showPage('anotacoes',this)"><span class="nav-icon">📝</span>Anotações</div>
       <div class="nav-item" onclick="showPage('cronograma',this)"><span class="nav-icon">▦</span>Cronograma</div>
+      <div class="nav-item" onclick="showPage('mimos',this)"><span class="nav-icon">🎁</span>Mimos e Datas Especiais</div>
       <div class="nav-item" onclick="showPage('servicos',this)"><span class="nav-icon">⊗</span>Serviços</div>
       <div class="nav-item" onclick="showPage('materiais',this)"><span class="nav-icon">⚖</span>Materiais</div>
       <div class="nav-item" onclick="showPage('estoque',this)"><span class="nav-icon">▤</span>Estoque</div>
@@ -1617,6 +1621,34 @@ body.dark .est-table tr:hover td{background:rgba(255,255,255,.03);}
       </div>
 
       <!-- ══ SERVIÇOS ══ -->
+      <!-- ══ DOCUMENTOS DOS PROFISSIONAIS ══ -->
+      <div class="page" id="page-docprof">
+        <div class="sec-header"><span class="sec-title">Documentos dos Profissionais</span></div>
+        <input class="form-input" id="dp-busca" placeholder="Buscar profissional" style="max-width:320px;margin-bottom:1rem" oninput="dpRenderPasta()">
+        <div id="dp-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:.75rem"></div>
+      </div>
+
+      <!-- ══ MIMOS E DATAS ESPECIAIS ══ -->
+      <div class="page" id="page-mimos">
+        <div class="sec-header">
+          <span class="sec-title">Mimos e Datas Especiais</span>
+          <div style="display:flex;gap:.5rem;flex-wrap:wrap">
+            <button class="btn btn-secondary" onclick="mmNovoCiclo()">Novo ciclo</button>
+            <button class="btn btn-primary" onclick="mmNovoItem()">+ Nova ação</button>
+          </div>
+        </div>
+        <div style="display:flex;gap:.5rem;align-items:center;margin-bottom:1rem;flex-wrap:wrap">
+          <label class="form-label" style="margin:0">Ciclo</label>
+          <select class="form-select" id="mm-ciclo" onchange="mmRender()" style="max-width:260px"></select>
+        </div>
+        <div class="stats-grid" style="margin-bottom:1rem">
+          <div class="stat-card"><div class="stat-label">Ações no ciclo</div><div class="stat-value" id="mm-n-total">—</div></div>
+          <div class="stat-card"><div class="stat-label">Realizadas</div><div class="stat-value" id="mm-n-ok" style="color:var(--success)">—</div></div>
+          <div class="stat-card"><div class="stat-label">Pendentes</div><div class="stat-value" id="mm-n-pend">—</div></div>
+        </div>
+        <div id="mm-body"></div>
+      </div>
+
       <div class="page" id="page-servicos">
         <div class="sec-header">
           <span class="sec-title">Serviços</span>
@@ -1849,8 +1881,8 @@ body.dark .est-table tr:hover td{background:rgba(255,255,255,.03);}
       <div id="loc-mp-info" style="font-size:.76rem;color:var(--text-light);margin-top:4px"></div>
     </div>
     <div class="form-row">
-      <div class="form-group"><label class="form-label">Hora Início</label><select class="form-select" id="loc-inicio" onchange="atualizarResumoQtdAvulsa();mpToggleLoc()"><option>08:00</option><option>09:00</option><option>10:00</option><option>11:00</option><option>13:00</option><option>14:00</option><option>15:00</option><option>16:00</option><option>17:30</option><option>18:00</option><option>19:00</option><option>20:00</option><option>21:00</option><option>21:30</option></select></div>
-      <div class="form-group"><label class="form-label">Hora Fim</label><select class="form-select" id="loc-fim" onchange="mpToggleLoc()"><option>09:00</option><option>10:00</option><option>11:00</option><option>12:00</option><option>14:00</option><option>15:00</option><option>16:00</option><option>17:00</option><option>17:30</option><option>19:00</option><option>20:00</option><option>21:00</option><option>21:30</option><option>22:00</option></select></div>
+      <div class="form-group"><label class="form-label">Hora Início</label><select class="form-select" id="loc-inicio" onchange="atualizarResumoQtdAvulsa();mpToggleLoc()"><option>08:00</option><option>09:00</option><option>10:00</option><option>11:00</option><option>12:00</option><option>13:00</option><option>14:00</option><option>15:00</option><option>16:00</option><option>17:30</option><option>18:00</option><option>19:00</option><option>20:00</option><option>21:00</option><option>21:30</option></select></div>
+      <div class="form-group"><label class="form-label">Hora Fim</label><select class="form-select" id="loc-fim" onchange="mpToggleLoc()"><option>09:00</option><option>10:00</option><option>11:00</option><option>12:00</option><option>13:00</option><option>14:00</option><option>15:00</option><option>16:00</option><option>17:00</option><option>17:30</option><option>19:00</option><option>20:00</option><option>21:00</option><option>21:30</option><option>22:00</option></select></div>
     </div>
     <div class="form-row" id="loc-qtd-avulsa-wrap" style="display:none">
       <div class="form-group">
@@ -2029,6 +2061,40 @@ body.dark .est-table tr:hover td{background:rgba(255,255,255,.03);}
     <div class="modal-actions">
       <button class="btn btn-secondary" onclick="closeModal('loc-recorrente-prof')">Fechar</button>
       <button class="btn btn-primary" onclick="novaLocacaoRecorrenteProf()">+ Nova Locação Recorrente</button>
+    </div>
+  </div>
+</div>
+
+<!-- Documentos do Profissional -->
+<div class="modal-overlay" id="modal-docs-prof" onclick="closeModalBg(event,'docs-prof')">
+  <div class="modal modal-lg">
+    <div class="modal-title" id="dp-titulo">Documentos</div>
+    <input type="hidden" id="dp-prof-id">
+    <div style="display:flex;gap:.5rem;flex-wrap:wrap;align-items:flex-end;margin-bottom:1rem">
+      <div class="form-group" style="margin:0"><label class="form-label">Tipo</label>
+        <select class="form-select" id="dp-tipo"><option>Documento pessoal</option><option>Registro profissional</option><option>Certificado</option><option>Contrato</option><option>Outros</option></select></div>
+      <div class="form-group" style="margin:0;flex:1;min-width:200px"><label class="form-label">Arquivo(s) — até 10 MB cada</label><input class="form-input" type="file" id="dp-arquivo" multiple></div>
+      <button class="btn btn-primary" id="dp-btn-up" onclick="dpUpload()">Enviar</button>
+    </div>
+    <div id="dp-msg" style="font-size:.76rem;min-height:1rem;margin-bottom:.5rem"></div>
+    <div id="dp-lista"></div>
+    <div class="modal-actions"><button class="btn btn-secondary" onclick="closeModal('docs-prof')">Fechar</button></div>
+  </div>
+</div>
+
+<!-- Mimos: ação -->
+<div class="modal-overlay" id="modal-mimo-item" onclick="closeModalBg(event,'mimo-item')">
+  <div class="modal" style="max-width:460px">
+    <div class="modal-title" id="mm-item-titulo">Nova ação</div>
+    <input type="hidden" id="mm-item-id">
+    <div class="form-group"><label class="form-label">Ocasião</label><input class="form-input" id="mm-ocasiao" placeholder="Ex.: Natal"></div>
+    <div class="form-group"><label class="form-label">Mimo planejado</label><input class="form-input" id="mm-mimo" placeholder="Ex.: Caneca com chocolates"></div>
+    <div class="form-group"><label class="form-label">Data prevista (opcional)</label><input class="form-input" type="text" id="mm-prevista" placeholder="Ex.: 25/12 ou deixe em branco"></div>
+    <div class="form-group"><label class="form-label">Status</label><select class="form-select" id="mm-status"><option value="Pendente">Pendente</option><option value="Realizado">Realizado</option></select></div>
+    <div class="form-group"><label class="form-label">Data de realização</label><input class="form-input" type="date" id="mm-realizada"></div>
+    <div class="modal-actions">
+      <button class="btn btn-secondary" onclick="closeModal('mimo-item')">Cancelar</button>
+      <button class="btn btn-primary" onclick="mmSalvarItem()">Salvar</button>
     </div>
   </div>
 </div>
@@ -2785,11 +2851,25 @@ async function doLogin() {
   const email = document.getElementById('login-email').value;
   const senha = document.getElementById('login-senha').value;
   const errEl = document.getElementById('login-error');
-  errEl.textContent = '';
+  errEl.style.color='';errEl.textContent = '';
   try {
     await auth.signInWithEmailAndPassword(email, senha);
   } catch(e) {
     errEl.textContent = 'E-mail ou senha incorretos.';
+  }
+}
+
+async function esqueciSenha() {
+  const email = document.getElementById('login-email').value.trim();
+  const errEl = document.getElementById('login-error');
+  if(!email){ errEl.style.color='var(--danger)'; errEl.textContent='Informe seu e-mail acima e clique novamente em "Esqueci minha senha".'; return; }
+  try {
+    await auth.sendPasswordResetEmail(email);
+    errEl.style.color='var(--success)';
+    errEl.textContent='Se o e-mail estiver cadastrado, enviamos um link para redefinir a senha.';
+  } catch(e) {
+    errEl.style.color='var(--danger)';
+    errEl.textContent = e.code==='auth/invalid-email' ? 'E-mail inválido.' : 'Não foi possível enviar agora. Tente novamente.';
   }
 }
 
@@ -2973,7 +3053,7 @@ function renderProfissionais(profs, filtro='todos') {
       : '';
     const statusBadge = p.status==='Ativo' ? 'badge-success' : 'badge-neutral';
     const initials = p.nome ? p.nome.split(' ').slice(0,2).map(n=>n[0]).join('').toUpperCase() : '?';
-    const vinculoTag = p.vinculoFormal==='Com vínculo' ?
+    const vinculoTag = (p.vinculoFormal==='Com vínculo' || p.vinculo==='Membro Parceiro') ?
       '<span class="vinculo-tag vinculo-com">Com vínculo</span>' :
       '<span class="vinculo-tag vinculo-sem">Sem vínculo</span>';
 
@@ -3116,7 +3196,7 @@ async function buscarCepProfissional() {
 function updateVinculoAuto() {
   const v = document.getElementById('prof-vinculo').value;
   const f = document.getElementById('prof-vinculo-formal');
-  f.value = v==='Turno Fixo' ? 'Com vínculo' : 'Sem vínculo';
+  f.value = (v==='Turno Fixo' || v==='Membro Parceiro') ? 'Com vínculo' : 'Sem vínculo';
   mpToggleInfoProf();
 }
 
@@ -3299,6 +3379,7 @@ function verProfissional(id) {
       <button class="btn btn-secondary" onclick="closeModal('ver-prof')">Fechar</button>
       <button class="btn btn-secondary" onclick="closeModal('ver-prof');verHistoricoProf('${id}')">Histórico</button>
       ${(p.vinculo===MP_VINCULO||p.mpDesde)?`<button class="btn btn-secondary" onclick="closeModal('ver-prof');mpAbrirHistorico('${id}')">⏱ Horas Membro Parceiro</button>`:''}
+      <button class="btn btn-secondary" onclick="closeModal('ver-prof');abrirDocsProf('${id}')">📁 Documentos</button>
       <button class="btn btn-secondary" onclick="closeModal('ver-prof');abrirLocacaoRecorrenteProf('${id}')">🔁 Locação Recorrente</button>
       <button class="btn btn-primary" onclick="closeModal('ver-prof');editarProfissional('${id}')">Editar Cadastro</button>
     </div>`;
@@ -3414,7 +3495,7 @@ function editarProfissional(id) {
   document.getElementById('prof-vinculo').value = p.vinculo||'Hora Avulsa';
   mpToggleInfoProf();
   document.getElementById('prof-status').value = p.status||'Ativo';
-  document.getElementById('prof-vinculo-formal').value = p.vinculoFormal||'Sem vínculo';
+  document.getElementById('prof-vinculo-formal').value = (p.vinculo==='Membro Parceiro') ? 'Com vínculo' : (p.vinculoFormal||'Sem vínculo');
   document.getElementById('prof-contrato-inicio').value = p.contratoInicio||'';
   document.getElementById('prof-contrato-fim').value = p.contratoFim||'';
   document.getElementById('prof-obs').value = p.obs||'';
@@ -7810,7 +7891,7 @@ function crCiclo(id) {
 }
 
 // ══ NAV ══
-const pageTitles={dashboard:'Dashboard',agenda:'Mapa de Consultórios',pacientes:'Cadastro de Pacientes',agpac:'Agenda de Pacientes',repasses:'Repasses a Parceiros',profissionais:'Profissionais',planos:'Planos e Pacotes',financeiro:'Financeiro',relatorios:'Relatórios',lembretes:'Lembretes',anotacoes:'Anotações',parcerias:'Parcerias',cronograma:'Cronograma',servicos:'Serviços',materiais:'Empréstimo e Reserva de Materiais',estoque:'Estoque e Consumo de Materiais',configuracoes:'Configurações',turnos:'Turnos',levantamento:'Levantamento Financeiro',analise:'Análise de Negócio'};
+const pageTitles={dashboard:'Dashboard',agenda:'Mapa de Consultórios',pacientes:'Cadastro de Pacientes',agpac:'Agenda de Pacientes',repasses:'Repasses a Parceiros',profissionais:'Profissionais',planos:'Planos e Pacotes',financeiro:'Financeiro',relatorios:'Relatórios',lembretes:'Lembretes',anotacoes:'Anotações',parcerias:'Parcerias',cronograma:'Cronograma',servicos:'Serviços',materiais:'Empréstimo e Reserva de Materiais',estoque:'Estoque e Consumo de Materiais',configuracoes:'Configurações',turnos:'Turnos',levantamento:'Levantamento Financeiro',analise:'Análise de Negócio',docprof:'Documentos dos Profissionais',mimos:'Mimos e Datas Especiais'};
 
 function showPage(n,el) {
   document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
@@ -7821,6 +7902,8 @@ function showPage(n,el) {
   closeMobileSidebar();
   if(n==='lembretes') loadLembretes();
   if(n==='anotacoes') loadAnotacoes();
+  if(n==='docprof') loadDocProf();
+  if(n==='mimos') loadMimos();
   if(n==='parcerias') loadParcerias();
   if(n==='cronograma') loadCronograma();
   if(n==='materiais') loadMateriais();
@@ -13247,8 +13330,8 @@ async function dashPacientes() {
 }
 
 // ── Backup e restauração ──
-const BK_COLECOES = ['locacoes','receitas','despesas','profissionais','bloqueios','lembretes','pacotesHoras','usosMembroParceiro','anotacoes','servicos','pacientes','agendamentosPacientes','reservasMateriais','estoqueItens','estoqueMov','estoqueCategorias','planos','pagamentosParceiros','usosPacote','subcategorias','materiais','historicoProf','parcerias','cronograma','config'];
-const BK_NOMES = {locacoes:'Locações', receitas:'Receitas', despesas:'Despesas', profissionais:'Profissionais', bloqueios:'Bloqueios', lembretes:'Lembretes', pacotesHoras:'Pacotes de Horas', usosMembroParceiro:'Horas Gratuitas — Membro Parceiro', anotacoes:'Anotações', servicos:'Serviços', pacientes:'Pacientes', agendamentosPacientes:'Agenda de Pacientes', reservasMateriais:'Reservas de Materiais', estoqueItens:'Estoque - Itens', estoqueMov:'Estoque - Movimentos', estoqueCategorias:'Estoque - Categorias', planos:'Planos e Pacotes', pagamentosParceiros:'Pagamentos a Parceiros', usosPacote:'Usos de Pacote', subcategorias:'Subcategorias', materiais:'Materiais', historicoProf:'Histórico Profissionais', parcerias:'Parcerias', cronograma:'Cronograma', config:'Configurações'};
+const BK_COLECOES = ['locacoes','receitas','despesas','profissionais','bloqueios','lembretes','pacotesHoras','usosMembroParceiro','anotacoes','servicos','pacientes','agendamentosPacientes','reservasMateriais','estoqueItens','estoqueMov','estoqueCategorias','planos','pagamentosParceiros','usosPacote','subcategorias','materiais','historicoProf','parcerias','cronograma','documentosProf','mimosCiclos','config'];
+const BK_NOMES = {locacoes:'Locações', receitas:'Receitas', despesas:'Despesas', profissionais:'Profissionais', bloqueios:'Bloqueios', lembretes:'Lembretes', pacotesHoras:'Pacotes de Horas', usosMembroParceiro:'Horas Gratuitas — Membro Parceiro', anotacoes:'Anotações', servicos:'Serviços', pacientes:'Pacientes', agendamentosPacientes:'Agenda de Pacientes', reservasMateriais:'Reservas de Materiais', estoqueItens:'Estoque - Itens', estoqueMov:'Estoque - Movimentos', estoqueCategorias:'Estoque - Categorias', planos:'Planos e Pacotes', pagamentosParceiros:'Pagamentos a Parceiros', usosPacote:'Usos de Pacote', subcategorias:'Subcategorias', materiais:'Materiais', historicoProf:'Histórico Profissionais', parcerias:'Parcerias', cronograma:'Cronograma', documentosProf:'Documentos dos Profissionais (índice)', mimosCiclos:'Mimos e Datas Especiais', config:'Configurações'};
 const BK_LS = ['simulador_lancamentos_v17','simulador_config_v17','athos_transacoes','athos-dark'];
 const BK_MAX_NUVEM = 10;
 let _bkOcupado = false, _rst = null;
@@ -13493,6 +13576,217 @@ function estEmbConverter() {
   document.getElementById('emov-qtd').value = e > 0 ? e * q : '';
   document.getElementById('emov-emb-hint').textContent = e > 0 ? `${e} × ${q} = ${e*q} unidades` : '';
   if(typeof estMovTotal === 'function') estMovTotal();
+}
+
+// ══ DOCUMENTOS DOS PROFISSIONAIS ══
+// Arquivos ficam no Firebase Storage (profissionais/<id>/...); o índice (nome, tipo, caminho, link) fica na coleção 'documentosProf'.
+let _dpProfs = [], _dpContagem = {};
+async function loadDocProf() {
+  try {
+    const [ps, ds] = await Promise.all([db.collection('profissionais').get(), db.collection('documentosProf').get()]);
+    _dpProfs = ps.docs.map(d => ({id:d.id, ...d.data()})).sort((a,b)=>(a.nome||'').localeCompare(b.nome||'','pt-BR'));
+    _dpContagem = {};
+    ds.docs.forEach(d => { const k = d.data().profId; _dpContagem[k] = (_dpContagem[k]||0)+1; });
+    dpRenderPasta();
+  } catch(e) { console.error(e); showToast('Erro ao carregar documentos','error'); }
+}
+function dpRenderPasta() {
+  const q = (document.getElementById('dp-busca')?.value||'').toLowerCase();
+  const el = document.getElementById('dp-grid'); if(!el) return;
+  const lista = _dpProfs.filter(p => (p.nome||'').toLowerCase().includes(q));
+  el.innerHTML = lista.length ? lista.map(p => `<div class="stat-card" style="cursor:pointer" onclick="abrirDocsProf('${p.id}')">
+      <div style="font-size:1.4rem">📁</div>
+      <div style="font-weight:600;font-size:.85rem;margin-top:4px">${escH(p.nome||'—')}</div>
+      <div class="stat-sub">${escH(p.especialidade||'')}</div>
+      <div class="stat-sub">${_dpContagem[p.id]||0} documento(s)</div></div>`).join('')
+    : '<div style="color:var(--text-light);font-size:.85rem">Nenhum profissional encontrado.</div>';
+}
+async function abrirDocsProf(id) {
+  let p = (typeof profissionaisCache!=='undefined' ? profissionaisCache : []).find(x=>x.id===id) || _dpProfs.find(x=>x.id===id);
+  if(!p) { const d = await db.collection('profissionais').doc(id).get(); p = d.exists ? {id, ...d.data()} : {id}; }
+  document.getElementById('dp-prof-id').value = id;
+  document.getElementById('dp-titulo').textContent = 'Documentos — ' + (p.nome||'Profissional');
+  document.getElementById('dp-msg').textContent = '';
+  document.getElementById('dp-arquivo').value = '';
+  openModal('docs-prof');
+  dpCarregarLista();
+}
+async function dpCarregarLista() {
+  const id = document.getElementById('dp-prof-id').value;
+  const el = document.getElementById('dp-lista');
+  el.innerHTML = '<div style="color:var(--text-light);font-size:.8rem">Carregando…</div>';
+  try {
+    const snap = await db.collection('documentosProf').where('profId','==',id).get();
+    const docs = snap.docs.map(d => ({id:d.id, ...d.data()})).sort((a,b)=>(b.criadoEm||'').localeCompare(a.criadoEm||''));
+    _dpContagem[id] = docs.length;
+    if(!docs.length) { el.innerHTML = '<div style="color:var(--text-light);font-size:.85rem;padding:.75rem 0">Pasta vazia. Envie o primeiro documento acima.</div>'; return; }
+    el.innerHTML = '<div style="display:flex;flex-direction:column;gap:.5rem">' + docs.map(d => `
+      <div style="display:flex;align-items:center;gap:.6rem;border:1px solid var(--border);border-radius:8px;padding:.55rem .7rem;flex-wrap:wrap">
+        <div style="flex:1;min-width:180px"><div style="font-size:.82rem;font-weight:500;word-break:break-all">${escH(d.nomeArquivo)}</div>
+          <div style="font-size:.7rem;color:var(--text-light)">${escH(d.tipo||'Outros')} · ${dpTam(d.tamanho)} · ${(d.criadoEm||'').slice(0,10).split('-').reverse().join('/')}</div></div>
+        <a class="btn btn-secondary btn-sm" href="${d.url}" target="_blank" rel="noopener">Visualizar</a>
+        <a class="btn btn-secondary btn-sm" href="${d.url}" download="${escH(d.nomeArquivo)}" target="_blank" rel="noopener">Baixar</a>
+        <button class="btn btn-danger btn-sm" onclick="dpExcluir('${d.id}')">Excluir</button>
+      </div>`).join('') + '</div>';
+  } catch(e) { console.error(e); el.innerHTML = '<div style="color:var(--danger);font-size:.8rem">Erro ao carregar os documentos.</div>'; }
+}
+function dpTam(b){ if(!b) return '—'; return b>1048576 ? (b/1048576).toFixed(1)+' MB' : Math.max(1,Math.round(b/1024))+' KB'; }
+async function dpUpload() {
+  const id = document.getElementById('dp-prof-id').value;
+  const files = Array.from(document.getElementById('dp-arquivo').files||[]);
+  const msg = document.getElementById('dp-msg');
+  if(!files.length) { msg.style.color='var(--danger)'; msg.textContent='Selecione ao menos um arquivo.'; return; }
+  const grande = files.find(f => f.size > 10*1024*1024);
+  if(grande) { msg.style.color='var(--danger)'; msg.textContent='"'+grande.name+'" passa de 10 MB.'; return; }
+  const tipo = document.getElementById('dp-tipo').value;
+  const btn = document.getElementById('dp-btn-up'); btn.disabled = true;
+  try {
+    const storage = firebase.storage();
+    let n = 0;
+    for(const f of files) {
+      msg.style.color='var(--text-light)'; msg.textContent = `Enviando ${++n} de ${files.length}…`;
+      const nomeSeguro = f.name.replace(/[^\w.\-]+/g,'_');
+      const path = `profissionais/${id}/${Date.now()}_${nomeSeguro}`;
+      const ref = storage.ref(path);
+      await ref.put(f, {contentType: f.type || 'application/octet-stream'});
+      const url = await ref.getDownloadURL();
+      await db.collection('documentosProf').add({profId:id, tipo, nomeArquivo:f.name, path, url, tamanho:f.size, contentType:f.type||'', criadoEm:new Date().toISOString(), por: auth.currentUser?.email||'admin'});
+    }
+    msg.style.color='var(--success)'; msg.textContent='Enviado com sucesso.';
+    document.getElementById('dp-arquivo').value='';
+    dpCarregarLista();
+  } catch(e) {
+    console.error(e);
+    msg.style.color='var(--danger)';
+    msg.textContent = (e.code||'').startsWith('storage/') ? 'Falha no envio ('+e.code+'). Verifique se o Firebase Storage está ativado e com as regras publicadas.' : 'Falha no envio. Tente novamente.';
+  } finally { btn.disabled = false; }
+}
+async function dpExcluir(docId) {
+  if(!confirm('Excluir este documento? Esta ação não pode ser desfeita.')) return;
+  try {
+    const ref = db.collection('documentosProf').doc(docId);
+    const d = await ref.get();
+    if(d.exists && d.data().path) { try { await firebase.storage().ref(d.data().path).delete(); } catch(e) { if(e.code!=='storage/object-not-found') throw e; } }
+    await ref.delete();
+    showToast('Documento excluído');
+    dpCarregarLista();
+  } catch(e) { console.error(e); showToast('Erro ao excluir o documento','error'); }
+}
+
+// ══ MIMOS E DATAS ESPECIAIS ══
+// Um documento por ciclo em 'mimosCiclos': {nome, inicio:'YYYY-MM', fim:'YYYY-MM', itens:[{id,ocasiao,mimo,prevista,status,dataRealizacao}]}
+let _mmCiclos = [];
+async function loadMimos() {
+  try {
+    const snap = await db.collection('mimosCiclos').get();
+    _mmCiclos = snap.docs.map(d => ({id:d.id, ...d.data()})).sort((a,b)=>(b.inicio||'').localeCompare(a.inicio||''));
+    const sel = document.getElementById('mm-ciclo'); const atual = sel.value;
+    sel.innerHTML = _mmCiclos.map(c => `<option value="${c.id}">${escH(c.nome)}</option>`).join('');
+    if(atual && _mmCiclos.some(c=>c.id===atual)) sel.value = atual;
+    mmRender();
+  } catch(e) { console.error(e); showToast('Erro ao carregar mimos','error'); }
+}
+function mmCicloAtual(){ const id=document.getElementById('mm-ciclo').value; return _mmCiclos.find(c=>c.id===id); }
+function mmRender() {
+  const c = mmCicloAtual(); const body = document.getElementById('mm-body');
+  if(!c) {
+    ['mm-n-total','mm-n-ok','mm-n-pend'].forEach(i=>document.getElementById(i).textContent='0');
+    body.innerHTML = `<div style="border:1px dashed var(--border);border-radius:10px;padding:1.5rem;text-align:center;color:var(--text-light);font-size:.85rem">
+      Nenhum ciclo cadastrado ainda.<br><br><button class="btn btn-primary" onclick="mmCriarPrimeiroCiclo()">Criar ciclo Out/2026 – Out/2027 com os exemplos</button></div>`;
+    return;
+  }
+  const itens = c.itens||[];
+  const ok = itens.filter(i=>i.status==='Realizado').length;
+  document.getElementById('mm-n-total').textContent = itens.length;
+  document.getElementById('mm-n-ok').textContent = ok;
+  document.getElementById('mm-n-pend').textContent = itens.length-ok;
+  if(!itens.length) { body.innerHTML = '<div style="color:var(--text-light);font-size:.85rem">Sem ações neste ciclo. Use "+ Nova ação".</div>'; return; }
+  body.innerHTML = '<div style="display:flex;flex-direction:column;gap:.5rem">' + itens.map(i => `
+    <div style="display:flex;align-items:center;gap:.7rem;border:1px solid var(--border);border-radius:8px;padding:.6rem .8rem;flex-wrap:wrap">
+      <div style="flex:1;min-width:200px"><div style="font-weight:600;font-size:.85rem">${escH(i.ocasiao)}${i.prevista?` <span style="font-weight:400;color:var(--text-light);font-size:.75rem">· ${escH(i.prevista)}</span>`:''}</div>
+        <div style="font-size:.8rem;color:var(--text-light)">${escH(i.mimo||'— sem mimo definido —')}</div></div>
+      <div style="font-size:.74rem;color:var(--text-light)">${i.dataRealizacao?'Realizado em '+i.dataRealizacao.split('-').reverse().join('/'):''}</div>
+      <span class="badge ${i.status==='Realizado'?'badge-success':'badge-warning'}" style="cursor:pointer" title="Clique para alternar" onclick="mmAlternar('${i.id}')">${i.status==='Realizado'?'Realizado':'Pendente'}</span>
+      <button class="btn btn-secondary btn-sm" onclick="mmEditarItem('${i.id}')">Editar</button>
+      <button class="btn btn-danger btn-sm" onclick="mmExcluirItem('${i.id}')">Excluir</button>
+    </div>`).join('') + '</div>';
+}
+async function mmSalvarCiclo(c) {
+  const {id, ...dados} = c; dados.updatedAt = firebase.firestore.FieldValue.serverTimestamp();
+  await db.collection('mimosCiclos').doc(id).set(dados, {merge:true});
+}
+function mmNovoId(){ return 'm'+Date.now().toString(36)+Math.random().toString(36).slice(2,5); }
+async function mmCriarPrimeiroCiclo() {
+  if(!confirm('Criar o ciclo Out/2026 – Out/2027 com as ações de exemplo (Dia da Especialidade, Aniversário, Natal)?\n\nIsso grava 1 documento novo na coleção "mimosCiclos". Nenhum dado existente é alterado.')) return;
+  try {
+    const ref = db.collection('mimosCiclos').doc();
+    await ref.set({nome:'Out/2026 – Out/2027', inicio:'2026-10', fim:'2027-10', itens:[
+      {id:mmNovoId(), ocasiao:'Dia da Especialidade', mimo:'Chaveiro personalizado', prevista:'', status:'Pendente', dataRealizacao:''},
+      {id:mmNovoId(), ocasiao:'Aniversário', mimo:'Cupcake', prevista:'', status:'Pendente', dataRealizacao:''},
+      {id:mmNovoId(), ocasiao:'Natal', mimo:'Caneca com chocolates', prevista:'25/12', status:'Pendente', dataRealizacao:''}],
+      createdAt: firebase.firestore.FieldValue.serverTimestamp()});
+    showToast('Ciclo criado'); loadMimos();
+  } catch(e) { console.error(e); showToast('Erro ao criar o ciclo','error'); }
+}
+async function mmNovoCiclo() {
+  const atual = mmCicloAtual();
+  const nome = prompt('Nome do novo ciclo (ex.: Out/2027 – Out/2028):'); if(!nome) return;
+  const inicio = prompt('Mês de início (AAAA-MM), ex.: 2027-10:', ''); if(!inicio || !/^\d{4}-\d{2}$/.test(inicio)) { showToast('Informe o início no formato AAAA-MM','error'); return; }
+  const fim = prompt('Mês de término (AAAA-MM), ex.: 2028-10:', ''); if(!fim || !/^\d{4}-\d{2}$/.test(fim)) { showToast('Informe o término no formato AAAA-MM','error'); return; }
+  const copiar = atual && confirm('Copiar as ocasiões do ciclo "'+atual.nome+'" para o novo ciclo?\n\nOs mimos ficam em branco (para você escolher outros e evitar repetição) e tudo volta a Pendente. O ciclo anterior permanece intacto no histórico.');
+  try {
+    await db.collection('mimosCiclos').add({nome, inicio, fim,
+      itens: copiar ? (atual.itens||[]).map(i=>({id:mmNovoId(), ocasiao:i.ocasiao, mimo:'', prevista:i.prevista||'', status:'Pendente', dataRealizacao:''})) : [],
+      createdAt: firebase.firestore.FieldValue.serverTimestamp()});
+    showToast('Novo ciclo criado'); await loadMimos();
+    const novo = _mmCiclos.find(c=>c.nome===nome && c.inicio===inicio); if(novo){ document.getElementById('mm-ciclo').value=novo.id; mmRender(); }
+  } catch(e) { console.error(e); showToast('Erro ao criar o ciclo','error'); }
+}
+function mmNovoItem() {
+  if(!mmCicloAtual()) { showToast('Crie um ciclo primeiro','error'); return; }
+  document.getElementById('mm-item-titulo').textContent='Nova ação';
+  ['mm-item-id','mm-ocasiao','mm-mimo','mm-prevista','mm-realizada'].forEach(i=>document.getElementById(i).value='');
+  document.getElementById('mm-status').value='Pendente';
+  openModal('mimo-item');
+}
+function mmEditarItem(id) {
+  const i = (mmCicloAtual().itens||[]).find(x=>x.id===id); if(!i) return;
+  document.getElementById('mm-item-titulo').textContent='Editar ação';
+  document.getElementById('mm-item-id').value=i.id;
+  document.getElementById('mm-ocasiao').value=i.ocasiao||'';
+  document.getElementById('mm-mimo').value=i.mimo||'';
+  document.getElementById('mm-prevista').value=i.prevista||'';
+  document.getElementById('mm-status').value=i.status||'Pendente';
+  document.getElementById('mm-realizada').value=i.dataRealizacao||'';
+  openModal('mimo-item');
+}
+async function mmSalvarItem() {
+  const c = mmCicloAtual(); if(!c) return;
+  const ocasiao = document.getElementById('mm-ocasiao').value.trim();
+  if(!ocasiao) { showToast('Informe a ocasião','error'); return; }
+  let status = document.getElementById('mm-status').value;
+  let dataR = document.getElementById('mm-realizada').value;
+  if(status==='Realizado' && !dataR) dataR = toDateStrLocal(new Date());
+  if(status==='Pendente') dataR = '';
+  const eid = document.getElementById('mm-item-id').value;
+  const novo = {id: eid||mmNovoId(), ocasiao, mimo:document.getElementById('mm-mimo').value.trim(), prevista:document.getElementById('mm-prevista').value.trim(), status, dataRealizacao:dataR};
+  const itens = (c.itens||[]).slice();
+  const idx = itens.findIndex(x=>x.id===eid);
+  if(idx>=0) itens[idx]=novo; else itens.push(novo);
+  try { await mmSalvarCiclo({...c, itens}); closeModal('mimo-item'); showToast('Salvo'); loadMimos(); }
+  catch(e) { console.error(e); showToast('Erro ao salvar','error'); }
+}
+async function mmAlternar(id) {
+  const c = mmCicloAtual(); if(!c) return;
+  const itens = (c.itens||[]).map(i => i.id!==id ? i : (i.status==='Realizado'
+    ? {...i, status:'Pendente', dataRealizacao:''}
+    : {...i, status:'Realizado', dataRealizacao: toDateStrLocal(new Date())}));
+  try { await mmSalvarCiclo({...c, itens}); loadMimos(); } catch(e) { console.error(e); showToast('Erro ao atualizar','error'); }
+}
+async function mmExcluirItem(id) {
+  if(!confirm('Excluir esta ação do ciclo?')) return;
+  const c = mmCicloAtual(); if(!c) return;
+  try { await mmSalvarCiclo({...c, itens:(c.itens||[]).filter(i=>i.id!==id)}); loadMimos(); } catch(e) { console.error(e); showToast('Erro ao excluir','error'); }
 }
 </script>
 
