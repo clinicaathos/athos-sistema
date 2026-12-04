@@ -998,6 +998,9 @@ body.dark .est-table tr:hover td{background:rgba(255,255,255,.03);}
             <button class="btn btn-secondary" onclick="reclassificarReceitas()" title="Aplica a nova classificação (Fixa/Variável e subcategorias) às receitas já gravadas. Gera backup antes.">
               Reclassificar receitas
             </button>
+            <button class="btn btn-secondary" onclick="auditarMensalidades()" title="Procura mensalidades duplicadas e cobranças anteriores ao início do contrato, de todos os profissionais">
+              Auditar mensalidades
+            </button>
           </div>
         </div>
         <!-- ITEM 5: Resumo Geral (acumulado) — discreto, fixo no topo -->
@@ -1741,6 +1744,7 @@ body.dark .est-table tr:hover td{background:rgba(255,255,255,.03);}
             <div class="cfg-row"><div><div class="cfg-label">Baixar cópia no computador</div><div class="cfg-sub">Também baixa o arquivo a cada backup automático</div></div><button class="toggle" id="bk-dl-toggle" onclick="this.classList.toggle('on');bkCfgSalvar()"></button></div>
             <div class="cfg-row"><div><div class="cfg-label">Último backup concluído</div><div class="cfg-sub" id="bk-ultimo">—</div></div><button class="btn btn-secondary btn-sm" onclick="bkNuvemAgora()">Fazer agora na nuvem</button></div>
             <details class="cfg-row" style="display:block" id="bk-pasta"><summary style="cursor:pointer;font-weight:600;font-size:.85rem;list-style:none">📁 Backups <span id="bk-lista-n" style="font-weight:400;color:var(--text-lighter)"></span> <span style="font-weight:400;font-size:.75rem;color:var(--text-lighter)">— clique para abrir</span></summary><div id="bk-lista" style="font-size:.8rem;margin-top:.5rem;max-height:340px;overflow-y:auto">—</div></details>
+            <div class="cfg-row"><div><div class="cfg-label">Documentos dos profissionais</div><div class="cfg-sub">Os arquivos ficam no Storage e ganham uma segunda cópia (pasta backupsDocs) a cada envio e a cada backup na nuvem. Baixe tudo em ZIP ou recupere arquivos que sumiram.</div></div><div style="display:flex;gap:.4rem;flex-wrap:wrap"><button class="btn btn-primary btn-sm" onclick="bkDocsZip()">Baixar ZIP</button><button class="btn btn-secondary btn-sm" onclick="bkDocsRecuperar()">Recuperar ausentes</button></div></div>
             <div class="cfg-row"><div><div class="cfg-label">Restaurar backup</div><div class="cfg-sub">Importa um arquivo .athosbackup e substitui os dados atuais (pede confirmação)</div></div><button class="btn btn-secondary btn-sm" onclick="document.getElementById('bk-file').click()">Importar arquivo</button><input type="file" id="bk-file" accept=".athosbackup,.json,application/json" style="display:none" onchange="bkEscolherArquivo(this)"></div>
           </div>
           <div class="card">
@@ -2294,6 +2298,19 @@ body.dark .est-table tr:hover td{background:rgba(255,255,255,.03);}
       <button class="btn btn-secondary" id="agp-ver-pac" style="display:none" onclick="agpVerPac()">Ver paciente</button>
       <button class="btn btn-secondary" id="agp-del-btn" style="display:none;color:var(--danger)" onclick="agpExcluir()">Excluir</button>
       <button class="btn btn-secondary" onclick="closeModal('agp')">Cancelar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Auditoria de mensalidades -->
+<div class="modal-overlay" id="modal-aud-mens" onclick="closeModalBg(event,'aud-mens')">
+  <div class="modal" style="max-width:680px">
+    <div class="modal-title">Auditoria de mensalidades</div>
+    <div class="est-sub" style="margin-bottom:.6rem">Mostra duplicidades (mesmo profissional, vencimento e valor) e cobranças com vencimento anterior ao início do contrato. Só lançamentos <b>pendentes</b> podem ser marcados; os já baixados nunca são tocados. Nada é apagado sem backup e confirmação.</div>
+    <div id="aud-lista" style="max-height:48vh;overflow-y:auto;font-size:.8rem"></div>
+    <div style="display:flex;gap:.5rem;margin-top:.75rem">
+      <button class="btn btn-danger" style="flex:1" id="aud-btn" onclick="audExcluir()">Excluir marcados</button>
+      <button class="btn btn-secondary" onclick="closeModal('aud-mens')">Fechar</button>
     </div>
   </div>
 </div>
@@ -5921,6 +5938,9 @@ async function gerarMensalidadeMP(profId) {
       const p = doc.data();
       if(p.vinculo !== MP_VINCULO || p.status === 'Inativo') return false;
       if(p.mpMeses && p.mpMeses[comp]) return false;
+      // Contrato ainda não começou: não gera cobrança de mês anterior ao início (fica livre para gerar quando chegar o mês)
+      const _iniCont = String(p.contratoInicio || '').slice(0, 7);
+      if(_iniCont && comp < _iniCont) return false;
       const cfg = mpCfg(p);
       if(!(cfg.mensalidade > 0)) return false;
       prof = { id: doc.id, ...p };
@@ -5932,7 +5952,7 @@ async function gerarMensalidadeMP(profId) {
     const cfg = mpCfg(prof);
     const dia = parseInt(prof.vencLocacao) || 15;
     let ano = hoje.getFullYear(), mes = hoje.getMonth();
-    const entrada = prof.mpEntradaEm || prof.mpDesde || toDateStrLocal(hoje);
+    const entrada = prof.contratoInicio || prof.mpEntradaEm || prof.mpDesde || toDateStrLocal(hoje);
     // Mesma regra das locações: se a entrada foi depois do dia de vencimento, o 1º vencimento vai para o mês seguinte
     if(entrada.slice(0, 7) === comp && (parseInt(entrada.slice(8, 10)) || 1) > dia) {
       mes += 1; if(mes > 11) { mes = 0; ano += 1; }
@@ -5941,6 +5961,9 @@ async function gerarMensalidadeMP(profId) {
     const venc = `${ano}-${String(mes + 1).padStart(2, '0')}-${String(Math.min(dia, ult)).padStart(2, '0')}`;
     const [ca, cm] = comp.split('-');
     try {
+      // Nunca duas mensalidades do mesmo parceiro com o mesmo vencimento (ex.: 1º vencimento empurrado para o mês seguinte)
+      const _dup = await db.collection('receitas').where('origemMembroParceiro', '==', prof.id).where('vencimento', '==', venc).limit(1).get();
+      if(!_dup.empty) { await profRef.set({ mpMeses: { [comp]: { receitaId: _dup.docs[0].id } } }, { merge: true }); return false; }
       const rec = await db.collection('receitas').add({
         profissional: prof.nome || 'Profissional',
         profId: prof.id,
@@ -6313,6 +6336,7 @@ async function gerarLancamentosLocacoesMensais() {
     const snap = await db.collection('locacoes').get();
     const _profsSnap = await db.collection('profissionais').get();
     const _inativos = new Set(_profsSnap.docs.filter(d=>d.data().status==='Inativo').map(d=>d.id));
+    const _contratoIni = {}; _profsSnap.docs.forEach(d => { if(d.data().contratoInicio) _contratoIni[d.id] = d.data().contratoInicio; });
     for(const doc of snap.docs) {
       const l = {id:doc.id, ...doc.data()};
       if(!l.recorrencia || l.recorrencia === 'Apenas este horário') continue;
@@ -6330,6 +6354,8 @@ async function gerarLancamentosLocacoesMensais() {
       const vencStr = `${anoAtual}-${String(mesAtual+1).padStart(2,'0')}-${String(dia).padStart(2,'0')}`;
       // Trecho antigo de uma série dividida: o vencimento após o corte pertence ao trecho novo
       if(l.divididaEm && l.dataFim && vencStr > l.dataFim) continue;
+      // Contrato do profissional ainda não começou: não cobra mês anterior ao início
+      const _ci = _contratoIni[l.profId]; if(_ci && vencStr.slice(0,7) < _ci.slice(0,7)) continue;
       // Não gerar vencimento de mês anterior ao mês de contratação quando o dia
       // de vencimento já havia passado na contratação (mesma regra do 1º lançamento)
       let primeiroAno = ini.getFullYear(), primeiroMes = ini.getMonth();
@@ -8620,9 +8646,9 @@ async function pacRenderHistoricoProf(profId) {
     const usos = uSnap.docs.map(d=>({id:d.id,...d.data()}));
     const locs = lSnap.docs.map(d=>d.data());
     const pacotes = pSnap.docs.map(d=>({id:d.id,...d.data()}))
-      .sort((a,b)=>String(b.dataInicio||'').localeCompare(String(a.dataInicio||''))).slice(0,4);
+      .sort((a,b)=>String(b.dataInicio||'').localeCompare(String(a.dataInicio||'')));
     if(!pacotes.length) { box.innerHTML = ''; return; }
-    box.innerHTML = '<div style="font-size:.78rem;font-weight:600;color:var(--text-light);margin:.25rem 0 .5rem;text-transform:uppercase;letter-spacing:.05em">Pacotes de horas — histórico de consumo</div>' + pacotes.map(pac=>{
+    const _card = (pac)=>{
       const meus = usos.filter(u=>u.pacoteId===pac.id).sort((a,b)=>String(b.data||'').localeCompare(String(a.data||'')));
       const datas = [pac.dataInicio, ...meus.map(u=>u.data), ...locs.filter(l=>l.pacoteId===pac.id).map(l=>l.dataInicio)].filter(Boolean).sort();
       pac._primeiraReserva = datas[0] || '';
@@ -8638,8 +8664,19 @@ async function pacRenderHistoricoProf(profId) {
         ${ativo && v ? `<div style="font-size:.72rem;color:var(--text-lighter);margin-top:2px">1ª reserva em ${formatDate(v.ini)} · validade de ${PAC_VALIDADE_DIAS} dias, até ${formatDate(v.venc)}</div>` : ''}
         <div style="margin-top:.4rem">${meus.length ? meus.map(u=>`<div style="display:flex;gap:.6rem;font-size:.76rem;padding:.2rem 0;border-top:1px solid var(--border)"><span style="min-width:78px">${formatDate(u.data)}</span><span style="min-width:40px;font-weight:600">${u.horas}h</span><span style="color:var(--text-lighter)">${escH(u.obs||'')}</span></div>`).join('') : '<div style="font-size:.76rem;color:var(--text-lighter)">Nenhum consumo registrado.</div>'}</div>
       </div>`;
-    }).join('');
+    };
+    // Aba principal: só o pacote vigente. Pacotes encerrados/consumidos ficam atrás do botão de histórico.
+    const _ehVig = p => p.status==='Ativo' && Math.max(0,(p.totalHoras||0)-(p.horasUsadas||0))>0;
+    const _vig = pacotes.filter(_ehVig), _ant = pacotes.filter(p=>!_ehVig(p));
+    box.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap;margin:.25rem 0 .5rem"><span style="font-size:.78rem;font-weight:600;color:var(--text-light);text-transform:uppercase;letter-spacing:.05em">Pacote de horas vigente</span>${_ant.length ? `<button class="btn btn-secondary btn-sm" id="pac-hist-btn" onclick="pacToggleHistorico()">🕘 Histórico de pacotes (${_ant.length})</button>` : ''}</div>`
+      + (_vig.length ? _vig.map(_card).join('') : '<div style="font-size:.78rem;color:var(--text-light);margin-bottom:.6rem">Nenhum pacote vigente no momento.</div>')
+      + (_ant.length ? `<div id="pac-hist-box" style="display:none"><div style="font-size:.72rem;color:var(--text-lighter);margin:.2rem 0 .4rem">Pacotes anteriores (já utilizados ou encerrados)</div>${_ant.map(_card).join('')}</div>` : '');
   } catch(e) { console.error('Histórico de pacotes:', e); }
+}
+function pacToggleHistorico() {
+  const b = document.getElementById('pac-hist-box'), btn = document.getElementById('pac-hist-btn'); if(!b) return;
+  const abrir = b.style.display === 'none'; b.style.display = abrir ? '' : 'none';
+  if(btn) btn.textContent = btn.textContent.replace(/^(🕘|▲)/, abrir ? '▲' : '🕘');
 }
 
 // Busca pacotes ativos de um profissional
@@ -13404,6 +13441,7 @@ async function bkCfgCarregar() {
   el('bk-dl-toggle').classList.toggle('on', !!c.copiaDownload);
   el('bk-freq').value = String(c.frequenciaHoras || 24);
   el('bk-ultimo').innerHTML = (c.ultimoBackupEm ? bkFmt(c.ultimoBackupEm) + ' · ' + (c.ultimoTipo === 'automatico' ? 'automático' : 'manual') + ' (' + (c.ultimoDestino === 'nuvem' ? 'nuvem' : 'arquivo baixado') + ')' : 'Nenhum backup concluído ainda')
+    + (c.ultimoDocs ? `<br><span style="color:${c.ultimoDocs.erro || c.ultimoDocs.falhas ? '#b91c1c' : 'inherit'}">Documentos: ${c.ultimoDocs.erro ? 'falha na cópia (' + escH(c.ultimoDocs.erro) + ')' : c.ultimoDocs.total + ' no sistema, ' + c.ultimoDocs.novos + ' copiado(s) agora' + (c.ultimoDocs.falhas ? ', ' + c.ultimoDocs.falhas + ' com falha' : '')} · ${bkFmt(c.ultimoDocs.em)}</span>` : '')
     + (c.ultimoErro ? `<br><span style="color:#b91c1c">Última tentativa automática falhou em ${bkFmt(c.ultimoErro.em)}: ${escH(c.ultimoErro.msg)}</span>` : '');
   bkListarNuvem();
 }
@@ -13449,6 +13487,8 @@ async function bkNuvemGerar(origem, copiaDownload) {
   await col.doc(id).set({tipo:'meta', criadoEm:b.cab.geradoEm, origem, email:b.cab.email, partes:n, tamanho:b.texto.length, total:b.total, hash:b.cab.hash});
   if(copiaDownload) bkDownload(b.texto, 'Backup_Athos_' + bkStamp() + '.athosbackup');
   await bkRegistrar(origem, 'nuvem');
+  try { const r = await bkDocsEspelhar(); await bkCfgGravar({ultimoDocs:{em:new Date().toISOString(), total:r.total, novos:r.novos, falhas:r.falhas.length}}); }
+  catch(e) { console.error('Cópia dos documentos:', e); try { await bkCfgGravar({ultimoDocs:{em:new Date().toISOString(), erro:String(e.message || e).slice(0,120)}}); } catch(_) {} }
   try { await bkNuvemPodar(); } catch(e) { console.error('Poda de backups:', e); }
   return b.total;
 }
@@ -13558,8 +13598,130 @@ async function bkRestaurarExecutar() {
       for(let i = 0; i < extra.length; i += 300) { const bt = db.batch(); extra.slice(i, i+300).forEach(d => bt.delete(d.ref)); await bt.commit(); }
     }
     Object.entries(_rst.v.dados.ls || {}).forEach(([k, val]) => { if(BK_LS.includes(k)) localStorage.setItem(k, val); });
+    log('Conferindo os arquivos dos documentos...'); try { await bkDocsRecuperar(true); } catch(_) {}
     log('Concluído. Recarregando o sistema...'); showToast('Backup restaurado com sucesso!','success'); setTimeout(() => location.reload(), 1500);
   } catch(e) { console.error(e); log('Erro: ' + (e.message || e)); showToast('A restauração parou: ' + (e.message || e),'error'); btn.disabled = false; }
+  finally { _bkOcupado = false; }
+}
+
+
+// ── Auditoria de mensalidades: duplicidades e cobranças antes do início do contrato ──
+let _audItens = {};
+async function auditarMensalidades() {
+  try {
+    showToast('Conferindo mensalidades...','success');
+    const [rs, ps] = await Promise.all([db.collection('receitas').get(), db.collection('profissionais').get()]);
+    const profs = {}; ps.docs.forEach(d => profs[d.id] = {id:d.id, ...d.data()});
+    const rec = rs.docs.map(d => ({id:d.id, ...d.data()})).filter(r => r.tipo === 'Locação' && r.vencimento);
+    const itens = {};
+    const add = (r, motivo, sug) => { const it = itens[r.id] || (itens[r.id] = {r, motivos:[], sug:false}); it.motivos.push(motivo); if(sug) it.sug = true; };
+    const grupos = {};
+    rec.forEach(r => { const k = (r.profId || r.profissional) + '|' + r.vencimento + '|' + (parseMoney(r.valorFinal ?? r.valor) || 0); (grupos[k] = grupos[k] || []).push(r); });
+    Object.values(grupos).filter(g => g.length > 1).forEach(g => {
+      g.sort((a,b) => (a.status === 'Pago' ? 0 : 1) - (b.status === 'Pago' ? 0 : 1) || ((a.createdAt?.seconds || 0) - (b.createdAt?.seconds || 0)));
+      g.forEach((r, i) => add(r, i === 0 ? 'Duplicidade — este é o lançamento a manter' : 'Duplicidade — repetido', i > 0 && r.status !== 'Pago'));
+    });
+    rec.forEach(r => {
+      const ci = profs[r.profId]?.contratoInicio; if(!ci) return;
+      const comp = r.competenciaMP || String(r.vencimento).slice(0, 7);
+      if(comp < ci.slice(0, 7) || String(r.vencimento).slice(0, 7) < ci.slice(0, 7)) add(r, 'Antes do início do contrato (' + formatDate(ci) + ')', r.status !== 'Pago');
+    });
+    _audItens = itens;
+    const lista = Object.values(itens).sort((a,b) => (a.r.profissional || '').localeCompare(b.r.profissional || '', 'pt-BR') || String(a.r.vencimento).localeCompare(String(b.r.vencimento)));
+    document.getElementById('aud-lista').innerHTML = lista.length ? lista.map(it => {
+      const r = it.r, pend = r.status !== 'Pago';
+      return `<label style="display:flex;gap:.6rem;align-items:flex-start;padding:.45rem 0;border-top:1px solid var(--border)">
+        <input type="checkbox" value="${r.id}" ${pend && it.sug ? 'checked' : ''} ${pend ? '' : 'disabled'} style="margin-top:3px">
+        <span><b>${escH(r.profissional || '—')}</b> · venc. ${formatDate(r.vencimento)} · ${formatMoney(parseMoney(r.valorFinal ?? r.valor) || 0)} · ${escH(r.status || '')}<br><span style="color:var(--text-light)">${escH(it.motivos.join(' · '))}${pend ? '' : ' · já baixado, não pode ser excluído aqui'}</span></span></label>`;
+    }).join('') : '<div style="padding:.6rem 0">Nenhuma duplicidade nem cobrança antes do início do contrato foi encontrada.</div>';
+    document.getElementById('aud-btn').disabled = !lista.length;
+    openModal('aud-mens');
+  } catch(e) { console.error(e); showToast('Erro ao auditar mensalidades.','error'); }
+}
+async function audExcluir() {
+  const ids = [...document.querySelectorAll('#aud-lista input[type=checkbox]:checked')].map(i => i.value).filter(id => _audItens[id] && _audItens[id].r.status !== 'Pago');
+  if(!ids.length) { showToast('Marque ao menos um lançamento pendente.','error'); return; }
+  if(!confirm(`ATENÇÃO — esta ação APAGA ${ids.length} lançamento(s) de receita já gravado(s).\n\nRISCO: se algo falhar no meio, parte dos lançamentos pode ser apagada e parte não.\nPor segurança, um BACKUP COMPLETO será baixado antes.\n\nContinuar?`)) return;
+  if(!(await bkBaixar('Backup_Athos_ANTES_DA_LIMPEZA_DE_MENSALIDADES'))) return;
+  if(!confirm(`Backup concluído e baixado.\n\nConfirmar agora a exclusão de ${ids.length} lançamento(s)?`)) { showToast('Cancelado. Nada foi apagado.','success'); return; }
+  try {
+    for(let i = 0; i < ids.length; i += 300) {
+      const bt = db.batch();
+      ids.slice(i, i + 300).forEach(id => {
+        const r = _audItens[id].r;
+        bt.delete(db.collection('receitas').doc(id));
+        // Evita a geração automática recriar o vencimento excluído de uma locação recorrente
+        if(r.origemLocacaoId) bt.update(db.collection('locacoes').doc(r.origemLocacaoId), {vencimentosCancelados: firebase.firestore.FieldValue.arrayUnion(r.vencimento)});
+      });
+      await bt.commit();
+    }
+    showToast(ids.length + ' lançamento(s) excluído(s).','success'); closeModal('aud-mens');
+    if(typeof loadFinanceiro === 'function') loadFinanceiro();
+  } catch(e) { console.error(e); showToast('Erro ao excluir. Confira o backup baixado e rode a auditoria de novo.','error'); }
+}
+
+// ── Documentos dos profissionais no backup ──
+// Os arquivos ficam no Firebase Storage; o backup do Firestore só guarda o índice (nome, caminho, link).
+// Por isso eles ganham cópia própria: espelho em backupsDocs/ (incremental) e ZIP para baixar.
+const BK_DOCS_PASTA = 'backupsDocs/';
+async function bkDocsBlob(url) { const r = await fetch(url); if(!r.ok) throw new Error('HTTP ' + r.status); return await r.blob(); }
+async function bkDocsExiste(path) {
+  try { await firebase.storage().ref(path).getMetadata(); return true; }
+  catch(e) { if(e.code === 'storage/object-not-found') return false; throw e; }
+}
+async function bkDocsEspelhar(progress) {
+  const snap = await db.collection('documentosProf').get(), st = firebase.storage();
+  let novos = 0; const falhas = [];
+  for(const d of snap.docs) {
+    const x = d.data(); if(!x.path) continue;
+    try {
+      if(await bkDocsExiste(BK_DOCS_PASTA + x.path)) continue;
+      if(progress) progress('Copiando documento: ' + (x.nomeArquivo || x.path));
+      const blob = await bkDocsBlob(x.url);
+      await st.ref(BK_DOCS_PASTA + x.path).put(blob, {contentType: x.contentType || blob.type || 'application/octet-stream'});
+      novos++;
+    } catch(e) { console.error('Cópia de documento:', x.path, e); falhas.push(x.nomeArquivo || x.path); }
+  }
+  return {total: snap.size, novos, falhas};
+}
+async function bkDocsRecuperar(silencioso) {
+  if(_bkOcupado && !silencioso) { showToast('Já existe um backup em andamento.','error'); return; }
+  try {
+    const snap = await db.collection('documentosProf').get(), st = firebase.storage(); let rec = 0; const sem = [];
+    for(const d of snap.docs) {
+      const x = d.data(); if(!x.path) continue;
+      if(await bkDocsExiste(x.path)) continue;
+      if(!(await bkDocsExiste(BK_DOCS_PASTA + x.path))) { sem.push(x.nomeArquivo || x.path); continue; }
+      const blob = await bkDocsBlob(await st.ref(BK_DOCS_PASTA + x.path).getDownloadURL());
+      await st.ref(x.path).put(blob, {contentType: x.contentType || blob.type || 'application/octet-stream'});
+      await d.ref.update({url: await st.ref(x.path).getDownloadURL()}); rec++;
+    }
+    showToast(rec ? rec + ' documento(s) recuperado(s) da cópia.' : (sem.length ? 'Há ' + sem.length + ' documento(s) sem cópia de backup.' : 'Todos os documentos estão presentes.'), sem.length ? 'error' : 'success');
+  } catch(e) { console.error(e); showToast('Erro ao recuperar documentos: ' + (e.message || e),'error'); }
+}
+async function bkDocsZip() {
+  if(_bkOcupado) { showToast('Já existe um backup em andamento.','error'); return; }
+  _bkOcupado = true; showToast('Preparando o ZIP dos documentos...','success');
+  try {
+    if(!window.JSZip) await new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js'; s.onload = res; s.onerror = () => rej(new Error('Não foi possível carregar o gerador de ZIP.')); document.head.appendChild(s); });
+    const snap = await db.collection('documentosProf').get();
+    if(snap.empty) { showToast('Não há documentos cadastrados.','error'); return; }
+    const profs = {}; (await db.collection('profissionais').get()).docs.forEach(p => profs[p.id] = p.data().nome || p.id);
+    const limpa = t => String(t).replace(/[\\/:*?"<>|]+/g, '_');
+    const zip = new JSZip(), usados = new Set(), falhas = [];
+    for(const d of snap.docs) {
+      const x = d.data();
+      try {
+        const blob = await bkDocsBlob(x.url);
+        let nome = limpa(profs[x.profId] || x.profId || 'Sem profissional') + '/' + limpa(x.nomeArquivo || d.id);
+        while(usados.has(nome)) nome = nome.replace(/(\.[^.]*)?$/, '_' + d.id.slice(0, 4) + '$1');
+        usados.add(nome); zip.file(nome, blob);
+      } catch(e) { console.error(e); falhas.push(x.nomeArquivo || d.id); }
+    }
+    if(falhas.length === snap.size) throw new Error('nenhum arquivo pôde ser baixado (confira as regras e o CORS do Storage)');
+    bkDownload(await zip.generateAsync({type:'blob'}), 'Documentos_Athos_' + bkStamp() + '.zip', 'application/zip');
+    showToast(falhas.length ? 'ZIP gerado, mas ' + falhas.length + ' arquivo(s) falharam: ' + falhas.slice(0, 3).join(', ') : 'ZIP gerado com ' + snap.size + ' documento(s).', falhas.length ? 'error' : 'success');
+  } catch(e) { console.error(e); showToast('Erro ao gerar o ZIP: ' + (e.message || e),'error'); }
   finally { _bkOcupado = false; }
 }
 
@@ -13651,6 +13813,7 @@ async function dpUpload() {
       await ref.put(f, {contentType: f.type || 'application/octet-stream'});
       const url = await ref.getDownloadURL();
       await db.collection('documentosProf').add({profId:id, tipo, nomeArquivo:f.name, path, url, tamanho:f.size, contentType:f.type||'', criadoEm:new Date().toISOString(), por: auth.currentUser?.email||'admin'});
+      try { await storage.ref(BK_DOCS_PASTA + path).put(f, {contentType: f.type || 'application/octet-stream'}); } catch(e) { console.error('Cópia de segurança do documento:', e); }
     }
     msg.style.color='var(--success)'; msg.textContent='Enviado com sucesso.';
     document.getElementById('dp-arquivo').value='';
