@@ -8717,6 +8717,19 @@ function pacBadgeValidade(pac) {
   if(v.estado === 'alerta') return `<span class="badge badge-warning" style="font-size:.66rem">⏳ Vence em ${v.dias} dias (${dm})</span>`;
   return `<span class="badge badge-neutral" style="font-size:.66rem">Válido até ${dm}</span>`;
 }
+// Resume as datas de uso de um pacote, agrupadas por mês: "nov/2026: dias 12, 13, 14 e 15"
+function pacResumoDias(datas) {
+  const MES = ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
+  const lista = (datas || []).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(String(d||''))).sort();
+  if(!lista.length) return '';
+  const grupos = new Map();
+  lista.forEach(d => { const k = d.slice(0,7); if(!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(parseInt(d.slice(8,10),10)); });
+  return [...grupos].map(([k, dias]) => {
+    const [a, m] = k.split('-');
+    const txt = dias.length > 1 ? dias.slice(0,-1).join(', ') + ' e ' + dias[dias.length-1] : String(dias[0]);
+    return `${MES[parseInt(m,10)-1]}/${a}: dia${dias.length>1?'s':''} ${txt} <span style="color:var(--text-lighter)">(${dias.length} ${dias.length>1?'registros':'registro'})</span>`;
+  }).join('<br>');
+}
 // Histórico de consumo no cadastro do profissional (Ver profissional)
 async function pacRenderHistoricoProf(profId) {
   const box = document.getElementById('ver-prof-pac');
@@ -8739,12 +8752,14 @@ async function pacRenderHistoricoProf(profId) {
       const saldo = Math.max(0, (pac.totalHoras||0) - (pac.horasUsadas||0));
       const ativo = pac.status === 'Ativo' && saldo > 0;
       const v = ativo ? pacValidade(pac) : null;
+      const resumoDias = pacResumoDias(meus.map(u=>u.data));
       const bordaCor = v && (v.estado==='critico'||v.estado==='vencido') ? 'var(--danger)' : v && v.estado==='alerta' ? 'var(--warning)' : 'var(--border)';
       return `<div style="border:1px solid ${bordaCor};border-radius:8px;padding:.65rem .8rem;margin-bottom:.6rem;background:#fff">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap">
           <span style="font-size:.82rem;font-weight:600">Pacote de ${pac.totalHoras}h · ${pac.horasUsadas||0}h usadas · ${saldo}h de saldo${pac.status!=='Ativo'?' · encerrado':''}</span>
           ${ativo ? pacBadgeValidade(pac) : ''}
         </div>
+        ${resumoDias ? `<div style="font-size:.78rem;margin-top:.35rem;padding:.4rem .55rem;background:#f9fafb;border-radius:6px"><b>Utilizado nos dias:</b><br>${resumoDias}</div>` : ''}
         ${ativo && v ? `<div style="font-size:.72rem;color:var(--text-lighter);margin-top:2px">1ª reserva em ${formatDate(v.ini)} · validade de ${PAC_VALIDADE_DIAS} dias, até ${formatDate(v.venc)}</div>` : ''}
         <div style="margin-top:.4rem">${meus.length ? meus.map(u=>`<div style="display:flex;gap:.6rem;font-size:.76rem;padding:.2rem 0;border-top:1px solid var(--border)"><span style="min-width:78px">${formatDate(u.data)}</span><span style="min-width:40px;font-weight:600">${u.horas}h</span><span style="color:var(--text-lighter)">${escH(u.obs||'')}</span></div>`).join('') : '<div style="font-size:.76rem;color:var(--text-lighter)">Nenhum consumo registrado.</div>'}</div>
       </div>`;
@@ -13311,7 +13326,8 @@ function repSessoes(ini, fim, fp, ok) {
       const per = repPeriodoEm(a.pacienteId, o._occ); if(!per && !pg) return;
       if(!pg && !ok.includes(o.status)) return;
       const pac = per || {}, pct = (pac.repasseTipo === 'percentual' && Number(pac.repassePct) > 0) ? Number(pac.repassePct) : 100, vs = Number(o.valorInformado) || 0;
-      out.push({k:o.id+'|'+o._occ, pct, valorSessao:vs, profKey:agpProfKey(a), profId:a.profId||'', profNome:a.profNome||'—', paciente:o.pacienteNome||'—', data:o._occ, inicio:o.inicio||'', fim:o.fim||'', valor:Math.round(vs*pct)/100, status:o.status, pago:pg||null});
+      const semPct = pac.repasseTipo === 'percentual' && !(Number(pac.repassePct) > 0);
+      out.push({k:o.id+'|'+o._occ, semPct, pct, valorSessao:vs, profKey:agpProfKey(a), profId:a.profId||'', profNome:a.profNome||'—', paciente:o.pacienteNome||'—', data:o._occ, inicio:o.inicio||'', fim:o.fim||'', valor:Math.round(vs*pct)/100, status:o.status, pago:pg||null});
     });
   });
   return out.sort((x,y) => x.profNome.localeCompare(y.profNome,'pt') || x.data.localeCompare(y.data) || x.inicio.localeCompare(y.inicio));
@@ -13365,9 +13381,18 @@ function repHistRender() {
 function repAbrirPag(profKey) {
   const itens = _repLista.filter(x => x.profKey === profKey && repPagavel(x) && !_repDesm.has(x.k));
   if(!itens.length) { showToast('Nenhuma sessão pendente selecionada.','error'); return; }
-  const total = itens.reduce((t,x) => t + x.valor, 0);
+  const r2 = n => Math.round(n * 100) / 100;
+  const total = r2(itens.reduce((t,x) => t + x.valor, 0));
+  const bruto = r2(itens.reduce((t,x) => t + x.valorSessao, 0));
+  const retido = r2(bruto - total);
+  const pcts = [...new Set(itens.map(x => x.pct))];
+  const txtPct = pcts.length === 1 ? ` (profissional fica com ${pcts[0]}%)` : ' (percentuais variam entre as sessões)';
   _repTmp = {profKey, profId:itens[0].profId, profNome:itens[0].profNome, itens, total};
-  document.getElementById('rep-pag-resumo').innerHTML = `<b>${escH(itens[0].profNome)}</b><br>${itens.length} sessão(ões) · de ${_brD(itens[0].data)} a ${_brD(itens[itens.length-1].data)}<br>Total a pagar: <b style="font-size:1rem">${_brMoeda(total)}</b>${itens.some(x => !x.valor) ? '<br><span style="color:#dc2626">⚠ Há sessão(ões) sem valor informado.</span>' : ''}`;
+  document.getElementById('rep-pag-resumo').innerHTML = `<b>${escH(itens[0].profNome)}</b><br>${itens.length} sessão(ões) · de ${_brD(itens[0].data)} a ${_brD(itens[itens.length-1].data)}`
+    + (retido > 0 ? `<div style="margin-top:.5rem;padding-top:.5rem;border-top:1px solid var(--border)"><div style="display:flex;justify-content:space-between"><span>Valor bruto dos atendimentos</span><span>${_brMoeda(bruto)}</span></div><div style="display:flex;justify-content:space-between;color:#6b7280"><span>Retido pela clínica${txtPct}</span><span>− ${_brMoeda(retido)}</span></div></div>` : '')
+    + `<div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:.5rem;padding-top:.5rem;border-top:1px solid var(--border)"><span>Valor líquido a pagar ao profissional</span><b style="font-size:1.05rem">${_brMoeda(total)}</b></div>`
+    + (itens.some(x => !x.valor) ? '<br><span style="color:#dc2626">⚠ Há sessão(ões) sem valor informado.</span>' : '')
+    + (itens.some(x => x.semPct) ? '<br><span style="color:#dc2626">⚠ Há paciente(s) com repasse "Percentual" sem o % preenchido no cadastro: essas sessões estão sendo pagas pelo valor integral.</span>' : '');
   document.getElementById('rep-pag-data').value = toDateStrLocal(new Date());
   document.getElementById('rep-pag-obs').value = '';
   document.getElementById('rep-pag-btn').disabled = false;
