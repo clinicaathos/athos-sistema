@@ -687,6 +687,7 @@ body.dark .est-table tr:hover td{background:rgba(255,255,255,.03);}
   h1, h2, .cfg-title { page-break-after: avoid; }
   @page { margin: 15mm; size: A4 portrait; }
 }
+@media print{.falta-tag{display:none!important}}
 </style>
 </head>
 <body>
@@ -741,6 +742,7 @@ body.dark .est-table tr:hover td{background:rgba(255,255,255,.03);}
       <div class="nav-item" onclick="showPage('pacientes',this)"><span class="nav-icon">☺</span>Cadastro de Pacientes</div>
       <div class="nav-item" onclick="showPage('turnos',this)"><span class="nav-icon">◴</span>Turnos</div>
       <div class="sb-group">Gestão</div>
+      <div class="nav-item" onclick="showPage('cronograma',this)"><span class="nav-icon">▦</span>Cronograma</div>
       <div class="nav-item" onclick="showPage('profissionais',this)"><span class="nav-icon">⊙</span>Profissionais</div>
       <div class="nav-item" onclick="showPage('docprof',this)"><span class="nav-icon">🗂</span>Documentos</div>
       <div class="nav-item" onclick="showPage('planos',this)"><span class="nav-icon">◫</span>Planos e Pacotes</div>
@@ -750,7 +752,6 @@ body.dark .est-table tr:hover td{background:rgba(255,255,255,.03);}
       <div class="nav-item" onclick="showPage('relatorios',this)"><span class="nav-icon">◈</span>Relatórios</div>
       <div class="nav-item" onclick="showPage('lembretes',this)"><span class="nav-icon">◷</span>Lembretes</div>
       <div class="nav-item" onclick="showPage('anotacoes',this)"><span class="nav-icon">📝</span>Anotações</div>
-      <div class="nav-item" onclick="showPage('cronograma',this)"><span class="nav-icon">▦</span>Cronograma</div>
       <div class="nav-item" onclick="showPage('mimos',this)"><span class="nav-icon">🎁</span>Mimos e Datas Especiais</div>
       <div class="nav-item" onclick="showPage('servicos',this)"><span class="nav-icon">⊗</span>Serviços</div>
       <div class="nav-item" onclick="showPage('materiais',this)"><span class="nav-icon">⚖</span>Materiais</div>
@@ -2227,6 +2228,7 @@ body.dark .est-table tr:hover td{background:rgba(255,255,255,.03);}
     <div class="form-row">
       <div class="form-group"><label class="form-label">Modalidade de atendimento</label><select class="form-select" id="pac-mod" onchange="pacRepChange()"><option>Particular</option><option>Parceria</option></select></div>
       <div id="pac-rep-box" style="display:none">
+        <div class="form-group"><label class="form-label">Parceria</label><select class="form-select" id="pac-parc"></select></div>
         <div class="form-row">
           <div class="form-group"><label class="form-label">Repasse ao profissional</label><select class="form-select" id="pac-rep-tipo" onchange="pacRepChange()"><option value="integral">Valor integral da sessão</option><option value="percentual">Percentual da sessão</option></select></div>
           <div class="form-group" id="pac-rep-pct-g" style="display:none"><label class="form-label">Percentual (%)</label><input class="form-input" type="number" min="0" max="100" step="0.01" id="pac-rep-pct" placeholder="Ex: 70"></div>
@@ -2280,6 +2282,7 @@ body.dark .est-table tr:hover td{background:rgba(255,255,255,.03);}
       <div class="form-group"><label class="form-label">Data</label><input class="form-input" type="date" id="agp-data" onchange="agpDataChange()"><div id="agp-data-hint" style="display:none;font-size:.72rem;color:var(--text-lighter);margin-top:4px;line-height:1.4"></div></div>
       <div class="form-group"><label class="form-label">Consultório</label><select class="form-select" id="agp-cons"></select></div>
     </div>
+    <div class="form-group"><label class="form-label">Parceria</label><select class="form-select" id="agp-parc"></select></div>
     <div class="form-group"><label class="form-label">Repetição</label><select class="form-select" id="agp-rec" onchange="agpRecChange()"><option value="">Não repete</option><option value="semanal">Toda semana (mesmo dia e horário)</option></select></div>
     <div id="agp-rec-row" style="display:none">
       <div class="form-group"><label class="form-label">Dias da semana</label>
@@ -2572,9 +2575,15 @@ body.dark .est-table tr:hover td{background:rgba(255,255,255,.03);}
     <div class="form-group"><label class="form-label">Título</label><input class="form-input" id="cr-titulo" placeholder="Ex: Reunião com a escola parceira, Enviar relatório..."></div>
     <div class="form-group"><label class="form-label">Descrição</label><textarea class="form-input" id="cr-desc" rows="3" style="resize:vertical" placeholder="Detalhes da demanda..."></textarea></div>
     <div class="form-row">
-      <div class="form-group"><label class="form-label">Dia no cronograma</label><input class="form-input" type="date" id="cr-data"></div>
+      <div class="form-group"><label class="form-label">Dia no cronograma</label><input class="form-input" type="date" id="cr-data" onchange="crRecUI()"></div>
       <div class="form-group"><label class="form-label">Prazo <span style="font-weight:400;color:var(--text-lighter)">(opcional)</span></label><input class="form-input" type="date" id="cr-prazo"></div>
     </div>
+    <div class="form-group"><label class="form-label">Repetição</label><select class="form-select" id="cr-rec" onchange="crRecUI()"><option value="">Não repetir</option><option value="mes">Por dia do mês</option><option value="semana">Por dia da semana</option></select></div>
+    <div class="form-row" id="cr-rec-row" style="display:none">
+      <div class="form-group"><label class="form-label">Duração</label><select class="form-select" id="cr-dur" onchange="crRecUI()"><option value="cont">Contínua</option><option value="n">Quantidade de vezes</option></select></div>
+      <div class="form-group" id="cr-vezes-g"><label class="form-label">Vezes</label><input class="form-input" type="number" min="1" max="520" id="cr-vezes"></div>
+    </div>
+    <div class="est-sub" id="cr-rec-hint" style="margin:-.25rem 0 .75rem"></div>
     <div class="form-row">
       <div class="form-group"><label class="form-label">Urgência</label>
         <select class="form-select" id="cr-urg"><option value="ALTA">ALTA</option><option value="MÉDIA" selected>MÉDIA</option><option value="BAIXA">BAIXA</option></select>
@@ -7672,11 +7681,101 @@ async function carregarAlertasParcerias() {
 }
 
 // ══════════════════════════════════════════
+// ── PARCERIAS no agendamento e nos Relatórios ──
+let _parcLista = [], _relParc = [], _relParcDados = null;
+const parcNomeSel = id => { const e = document.getElementById(id); return e && e.value ? e.options[e.selectedIndex].dataset.nome || '' : ''; };
+async function parcFill(elId, sel, nome) {
+  const el = document.getElementById(elId); if(!el) return;
+  const op = (id, n, extra) => `<option value="${escH(id)}" data-nome="${escH(n)}">${escH(n)}${extra||''}</option>`;
+  const montar = v => {
+    const ativas = _parcLista.filter(p => (p.status || 'Ativa') === 'Ativa').sort((a,b) => (a.empresa||'').localeCompare(b.empresa||'','pt'));
+    el.innerHTML = '<option value="">Nenhuma</option>' + ativas.map(p => op(p.id, p.empresa||'Parceria')).join('')
+      + (v && !ativas.some(p => p.id === v) ? op(v, nome || _parcLista.find(p => p.id === v)?.empresa || 'Parceria', ' (não ativa)') : '');
+    el.value = v || '';
+  };
+  el.dataset.v = sel || ''; montar(sel);
+  try { _parcLista = (await db.collection('parcerias').get()).docs.map(d => ({id:d.id, ...d.data()})); montar(el.value || el.dataset.v); }
+  catch(e) { console.error(e); showToast('Não foi possível carregar as parcerias.', 'error'); }
+}
+async function relParcLoad() {
+  let box = document.getElementById('rel-parc');
+  if(!box) {
+    box = document.createElement('div'); box.id = 'rel-parc'; box.className = 'card'; box.style.margin = '1.25rem';
+    const h = new Date(), ini = toDateStrLocal(new Date(h.getFullYear(), h.getMonth(), 1)), fim = toDateStrLocal(new Date(h.getFullYear(), h.getMonth()+1, 0));
+    box.innerHTML = `<div style="font-weight:600;margin-bottom:.6rem">Atendimentos por parceria</div>
+      <div style="display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;margin-bottom:.6rem"><input type="date" class="form-input" style="width:auto" id="rel-parc-ini" value="${ini}" onchange="relParcRender()"><input type="date" class="form-input" style="width:auto" id="rel-parc-fim" value="${fim}" onchange="relParcRender()"><button class="btn btn-secondary btn-sm" onclick="relParcCSV()">Exportar CSV</button></div>
+      <div id="rel-parc-body" style="overflow-x:auto"></div>`;
+    document.getElementById('page-relatorios').appendChild(box);
+  }
+  try {
+    const [ag, pc] = await Promise.all([db.collection('agendamentosPacientes').get(), db.collection('pacientes').get()]);
+    const pacs = new Map(pc.docs.map(d => [d.id, d.data()]));
+    // Agendamentos anteriores a este campo herdam a parceria do cadastro do paciente
+    _relParc = ag.docs.map(d => { const a = {id:d.id, ...d.data()}, p = pacs.get(a.pacienteId); if(a.parceriaId === undefined && p?.modalidade === 'Parceria') { a.parceriaId = p.parceriaId; a.parceriaNome = p.parceriaNome; } return a; });
+    relParcRender();
+  } catch(e) { console.error(e); document.getElementById('rel-parc-body').textContent = 'Erro ao carregar os atendimentos.'; }
+}
+function relParcRender() {
+  const ini = _pv('rel-parc-ini'), fim = _pv('rel-parc-fim'), m = new Map();
+  if(ini && fim) _relParc.filter(a => a.parceriaId).forEach(a => agpExpandir(a, ini, fim).forEach(o => {
+    if(o.status === 'Cancelado' || o.status === 'Reagendado') return;
+    const g = m.get(a.parceriaId) || {nome:a.parceriaNome||'Parceria', total:0, real:0, falta:0, pac:new Set(), valor:0};
+    g.total++; g.pac.add(a.pacienteId);
+    if(o.status === 'Realizado') g.real++;
+    if(o.status === 'Falta') g.falta++;
+    if(o.status === 'Realizado' || o.status === 'Falta') g.valor += Number(o.valorInformado)||0;
+    m.set(a.parceriaId, g);
+  }));
+  _relParcDados = [...m.values()].sort((a,b) => b.total - a.total);
+  const linha = (c, tag) => `<tr>${c.map((x,i) => `<${tag} style="padding:.35rem .5rem;text-align:${i?'right':'left'};border-bottom:1px solid var(--border)">${x}</${tag}>`).join('')}</tr>`;
+  document.getElementById('rel-parc-body').innerHTML = _relParcDados.length
+    ? '<table style="width:100%;border-collapse:collapse;font-size:.8rem">' + linha(['Parceria','Agendados','Realizados','Faltas','Pacientes','Valor'],'th') + _relParcDados.map(g => linha([escH(g.nome), g.total, g.real, g.falta, g.pac.size, _brMoeda(g.valor)],'td')).join('') + '</table>'
+    : '<div class="est-sub">Nenhum atendimento vinculado a parceria neste período.</div>';
+}
+function relParcCSV() {
+  if(!_relParcDados?.length) { showToast('Nada para exportar neste período.', 'error'); return; }
+  baixarCSV([['Parceria','Agendados','Realizados','Faltas','Pacientes','Valor (R$)'], ..._relParcDados.map(g => [g.nome, g.total, g.real, g.falta, g.pac.size, g.valor.toFixed(2).replace('.',',')])], `parcerias_${_pv('rel-parc-ini')}_a_${_pv('rel-parc-fim')}.csv`);
+}
+
 // ── CRONOGRAMA MENSAL DE DEMANDAS ──
 // ══════════════════════════════════════════
 const CR_STATUS = ['Pendente','Em andamento','Concluída'];
 let _crD = (() => { const d = new Date(); d.setDate(1); d.setHours(12,0,0,0); return d; })();
 let _crItens = [];
+let _crDocs = [];
+// Repetição: o banco guarda só o cadastro da série; as ocorrências são montadas na tela ("idDoDocumento@data")
+const crSoma = (ds, n) => { const d = new Date(ds+'T12:00:00'); d.setDate(d.getDate()+n); return toDateStrLocal(d); };
+const crDif = (a, b) => Math.round((new Date(b+'T12:00:00') - new Date(a+'T12:00:00'))/864e5);
+function crDataOcorr(base, tipo, k) {
+  if(tipo === 'semana') return crSoma(base, 7*k);
+  const b = new Date(base+'T12:00:00'), m = new Date(b.getFullYear(), b.getMonth()+k, 1, 12);
+  m.setDate(Math.min(b.getDate(), new Date(m.getFullYear(), m.getMonth()+1, 0).getDate()));
+  return toDateStrLocal(m);
+}
+function crExpandir() {
+  let ate = crSoma(toDateStrLocal(new Date()), 93);
+  const fimVisto = toDateStrLocal(new Date(_crD.getFullYear(), _crD.getMonth()+1, 0));
+  if(fimVisto > ate) ate = fimVisto;
+  _crItens = _crDocs.flatMap(doc => {
+    const r = doc.rec;
+    if(!r || !r.tipo) return [doc];
+    const out = [];
+    for(let k = 0; !r.vezes || k < r.vezes; k++) {
+      const ds = crDataOcorr(doc.data, r.tipo, k);
+      if(ds > ate || (r.ate && ds > r.ate)) break;
+      const o = (doc.ocorr || {})[ds] || {};
+      if(o.excluida) continue;
+      out.push({...doc, id:doc.id+'@'+ds, docId:doc.id, k, data:ds, prazo: doc.prazo ? crSoma(ds, crDif(doc.data, doc.prazo)) : '', status:o.status || 'Pendente', concluidaEm:o.concluidaEm || ''});
+    }
+    return out;
+  });
+}
+function crRecUI() {
+  const t = _pv('cr-rec'), data = _pv('cr-data'), d = data ? new Date(data+'T12:00:00') : null;
+  document.getElementById('cr-rec-row').style.display = t ? '' : 'none';
+  document.getElementById('cr-vezes-g').style.display = _pv('cr-dur') === 'n' ? '' : 'none';
+  document.getElementById('cr-rec-hint').textContent = !t || !d ? '' : (t === 'mes' ? `Todo dia ${d.getDate()} de cada mês (em meses mais curtos, no último dia).` : `Toda semana: ${d.toLocaleDateString('pt-BR',{weekday:'long'})}.`) + (_pv('cr-edit-id').includes('@') ? ' A edição vale para esta ocorrência e as próximas; o status, só para esta.' : '');
+}
 let _crDia = null;
 const crPad = n => String(n).padStart(2,'0');
 const crHojeStr = () => toDateStrLocal(new Date());
@@ -7709,7 +7808,7 @@ async function loadCronograma() {
   if(!body) return;
   try {
     const snap = await db.collection('cronograma').get();
-    _crItens = snap.docs.map(d => ({id:d.id, ...d.data()}));
+    _crDocs = snap.docs.map(d => ({id:d.id, ...d.data()})); crExpandir();
   } catch(e) {
     console.error(e);
     body.innerHTML = '<div style="color:var(--danger);font-size:.83rem;padding:1rem">Erro ao carregar o cronograma. Verifique as regras do Firestore para a coleção cronograma.</div>';
@@ -7772,6 +7871,7 @@ function crItemHtml(d, tipo, comData) {
 function crRender() {
   const body = document.getElementById('cr-body');
   if(!body) return;
+  crExpandir();
   const ano = _crD.getFullYear(), mes = _crD.getMonth();
   const ini = `${ano}-${crPad(mes+1)}-01`;
   const nDias = new Date(ano, mes+1, 0).getDate();
@@ -7892,7 +7992,7 @@ function crMontarAlertas() {
 async function carregarAlertasCronograma() {
   try {
     const snap = await db.collection('cronograma').get();
-    _crItens = snap.docs.map(d => ({id:d.id, ...d.data()}));
+    _crDocs = snap.docs.map(d => ({id:d.id, ...d.data()})); crExpandir();
     crMontarAlertas();
   } catch(e) { console.error('Alertas do cronograma:', e); }
 }
@@ -7924,6 +8024,8 @@ function crAbrirForm(id, dsPadrao) {
   set('cr-status', d?.status || 'Pendente'); set('cr-obs', d?.observacoes); set('cr-urg', d ? crUrg(d) : 'MÉDIA');
   document.getElementById('cr-excluir-btn').style.display = d ? 'inline-flex' : 'none';
   document.getElementById('cr-concluir-btn').style.display = d && d.status !== 'Concluída' ? 'inline-flex' : 'none';
+  set('cr-rec', d?.rec?.tipo); set('cr-dur', d?.rec?.vezes ? 'n' : 'cont'); set('cr-vezes', d?.rec?.vezes ? d.rec.vezes - (d.k || 0) : '');
+  crRecUI();
   openModal('cr-dem');
 }
 async function crSalvar(concluir) {
@@ -7934,17 +8036,41 @@ async function crSalvar(concluir) {
   if(prazo && prazo < data) { showToast('O prazo não pode ser anterior ao dia da demanda.', 'error'); return; }
   const status = concluir === true ? 'Concluída' : (_pv('cr-status') || 'Pendente');
   const anterior = editId ? _crItens.find(x => x.id === editId) : null;
+  const tipo = _pv('cr-rec'), vezes = _pv('cr-dur') === 'n' ? parseInt(_pv('cr-vezes'), 10) || 0 : 0;
+  if(tipo && _pv('cr-dur') === 'n' && vezes < 1) { showToast('Informe quantas vezes o evento se repete.', 'error'); return; }
   const reg = {
     titulo, descricao: _pv('cr-desc'), data, prazo, observacoes: _pv('cr-obs'), status, urgencia: CR_URG.includes(_pv('cr-urg')) ? _pv('cr-urg') : 'MÉDIA',
     concluidaEm: status === 'Concluída' ? ((anterior && anterior.status === 'Concluída' && anterior.concluidaEm) || crHojeStr()) : '',
     updatedAt: firebase.firestore.FieldValue.serverTimestamp()
   };
+  reg.rec = tipo ? {tipo, vezes, ate:''} : null;
   try {
-    if(editId) {
+    if(anterior && anterior.docId) {
+      const doc = _crDocs.find(x => x.id === anterior.docId), occ = anterior.data;
+      const igual = ['titulo','descricao','data','prazo','observacoes','urgencia'].every(c => (reg[c]||'') === (anterior[c]||'')) && tipo === anterior.rec.tipo && vezes === (anterior.rec.vezes ? anterior.rec.vezes - anterior.k : 0);
+      const st = {status, concluidaEm:reg.concluidaEm};
+      if(igual) await db.collection('cronograma').doc(doc.id).update({['ocorr.'+occ]: st, updatedAt:reg.updatedAt});
+      else {
+        const ant = {}, prox = {};
+        Object.entries(doc.ocorr || {}).forEach(([k,v]) => (k < occ ? ant : prox)[k] = v);
+        if(tipo) { prox[data] = st; reg.ocorr = prox; reg.status = 'Pendente'; reg.concluidaEm = ''; reg.rec.ate = data === occ && tipo === doc.rec.tipo ? (doc.rec.ate || '') : ''; }
+        else reg.ocorr = {};
+        if(occ === doc.data) await db.collection('cronograma').doc(doc.id).update(reg);
+        else {
+          const lote = db.batch(), col = db.collection('cronograma');
+          lote.update(col.doc(doc.id), {'rec.ate': crSoma(occ, -1), ocorr: ant});
+          lote.set(col.doc(), {...reg, createdAt:firebase.firestore.FieldValue.serverTimestamp()});
+          await lote.commit();
+        }
+      }
+      showToast('Demanda atualizada!', 'success');
+    } else if(editId) {
+      if(tipo) { reg.ocorr = {[data]:{status, concluidaEm:reg.concluidaEm}}; reg.status = 'Pendente'; reg.concluidaEm = ''; }
       await db.collection('cronograma').doc(editId).update(reg);
       showToast(status === 'Concluída' && concluir === true ? 'Demanda concluída!' : 'Demanda atualizada!', 'success');
     } else {
       reg.createdAt = firebase.firestore.FieldValue.serverTimestamp();
+      if(tipo) { reg.ocorr = {[data]:{status, concluidaEm:reg.concluidaEm}}; reg.status = 'Pendente'; reg.concluidaEm = ''; }
       await db.collection('cronograma').add(reg);
       showToast('Demanda salva!', 'success');
     }
@@ -7955,9 +8081,22 @@ async function crSalvar(concluir) {
 async function crRecarregar() {
   try {
     const snap = await db.collection('cronograma').get();
-    _crItens = snap.docs.map(d => ({id:d.id, ...d.data()}));
+    _crDocs = snap.docs.map(d => ({id:d.id, ...d.data()})); crExpandir();
   } catch(e) { console.error(e); }
   crAtualizarTelas();
+}
+async function crExcluirOcorr(id) {
+  const d = _crItens.find(x => x.id === id), doc = d && _crDocs.find(x => x.id === d.docId);
+  if(!doc) return;
+  const ref = db.collection('cronograma').doc(doc.id);
+  try {
+    if(confirm(`Evento repetido. Excluir SOMENTE a ocorrência de ${formatDate(d.data)}?\n\nCancelar = ver a opção de encerrar a repetição.`)) await ref.update({['ocorr.'+d.data]: {excluida:true}});
+    else if(confirm(`Encerrar a repetição? A ocorrência de ${formatDate(d.data)} e todas as próximas serão excluídas.`)) {
+      if(d.data === doc.data) await ref.delete(); else await ref.update({'rec.ate': crSoma(d.data, -1)});
+    } else return;
+    showToast('Cronograma atualizado!', 'success');
+    await crRecarregar();
+  } catch(e) { console.error(e); showToast('Erro ao excluir.', 'error'); }
 }
 async function crExcluirId(id) {
   try {
@@ -7968,11 +8107,14 @@ async function crExcluirId(id) {
 }
 async function crExcluir() {
   const id = _pv('cr-edit-id');
-  if(!id || !confirm('Excluir esta demanda? Esta ação não pode ser desfeita.')) return;
+  if(!id) return;
+  if(id.includes('@')) { closeModal('cr-dem'); return crExcluirOcorr(id); }
+  if(!confirm('Excluir esta demanda? Esta ação não pode ser desfeita.')) return;
   closeModal('cr-dem');
   await crExcluirId(id);
 }
 async function crExcluirRapido(id) {
+  if(id.includes('@')) return crExcluirOcorr(id);
   if(!confirm('Excluir esta demanda? Esta ação não pode ser desfeita.')) return;
   await crExcluirId(id);
 }
@@ -7983,8 +8125,11 @@ async function crMudarStatus(id, novo) {
   if(!d) return;
   const patch = {status: novo, concluidaEm: novo === 'Concluída' ? crHojeStr() : '', updatedAt: firebase.firestore.FieldValue.serverTimestamp()};
   try {
-    await db.collection('cronograma').doc(id).update(patch);
+    if(d.docId) await db.collection('cronograma').doc(d.docId).update({['ocorr.'+d.data]: {status:novo, concluidaEm:patch.concluidaEm}, updatedAt:patch.updatedAt});
+    else await db.collection('cronograma').doc(id).update(patch);
     d.status = novo; d.concluidaEm = patch.concluidaEm;
+    if(d.docId) { const doc = _crDocs.find(x => x.id === d.docId); (doc.ocorr = doc.ocorr || {})[d.data] = {status:novo, concluidaEm:patch.concluidaEm}; }
+    else { const doc = _crDocs.find(x => x.id === id); if(doc) Object.assign(doc, {status:novo, concluidaEm:patch.concluidaEm}); }
     crAtualizarTelas();
   } catch(e) { console.error(e); showToast('Erro ao atualizar a demanda.', 'error'); }
 }
@@ -8015,6 +8160,7 @@ function showPage(n,el) {
   if(n==='docprof') loadDocProf();
   if(n==='mimos') loadMimos();
   if(n==='parcerias') loadParcerias();
+  if(n==='relatorios') relParcLoad();
   if(n==='cronograma') loadCronograma();
   if(n==='materiais') loadMateriais();
   if(n==='estoque') loadEstoque();
@@ -12858,7 +13004,7 @@ function pacRepChange() {
 }
 function pacNovo() {
   ['pac-id','pac-nome','pac-cpf','pac-nasc','pac-tel','pac-emerg-nome','pac-tel2','pac-email','pac-cep','pac-num','pac-end','pac-comp','pac-bairro','pac-cidade','pac-uf','pac-valor','pac-obs'].forEach(i => document.getElementById(i).value = '');
-  document.getElementById('pac-mod').value = 'Particular'; document.getElementById('pac-ativo').value = '1';
+  parcFill('pac-parc',''); document.getElementById('pac-mod').value = 'Particular'; document.getElementById('pac-ativo').value = '1';
   document.getElementById('pac-rep-tipo').value = 'integral'; document.getElementById('pac-rep-pct').value = ''; pacRepChange();
   document.getElementById('pac-title').textContent = 'Novo paciente'; document.getElementById('pac-hist-btn').style.display = 'none';
   document.getElementById('pac-cep-msg').textContent = '';
@@ -12871,7 +13017,7 @@ function pacEditar(id) {
   const set = (i,v) => document.getElementById(i).value = v == null ? '' : v;
   set('pac-id',p.id); set('pac-nome',p.nome); set('pac-cpf',pacCpfFmt(p.cpf)); set('pac-nasc',p.nascimento); set('pac-tel',p.telefone); set('pac-emerg-nome',p.contatoEmergenciaNome); set('pac-tel2',p.telefoneEmergencia);
   set('pac-email',p.email); set('pac-cep',p.cep); set('pac-num',p.numero); set('pac-end',p.endereco); set('pac-comp',p.complemento); set('pac-bairro',p.bairro);
-  set('pac-cidade',p.cidade); set('pac-uf',p.uf); set('pac-mod',p.modalidade||'Particular'); set('pac-rep-tipo',p.repasseTipo||'integral'); set('pac-rep-pct',p.repassePct); pacRepChange(); set('pac-valor',p.valorInformado); set('pac-obs',p.obs);
+  set('pac-cidade',p.cidade); set('pac-uf',p.uf); parcFill('pac-parc',p.parceriaId,p.parceriaNome); set('pac-mod',p.modalidade||'Particular'); set('pac-rep-tipo',p.repasseTipo||'integral'); set('pac-rep-pct',p.repassePct); pacRepChange(); set('pac-valor',p.valorInformado); set('pac-obs',p.obs);
   set('pac-ativo', p.ativo === false ? '0' : '1');
   openModal('paciente');
 }
@@ -12899,6 +13045,7 @@ async function pacSalvar() {
   const FV = firebase.firestore.FieldValue;
   const data = {nome, cpf, nascimento:_pv('pac-nasc'), telefone:tel, contatoEmergenciaNome:_pv('pac-emerg-nome'), telefoneEmergencia:_pv('pac-tel2'), email:_pv('pac-email'),
     cep:_pv('pac-cep'), endereco:_pv('pac-end'), numero:_pv('pac-num'), complemento:_pv('pac-comp'), bairro:_pv('pac-bairro'), cidade:_pv('pac-cidade'), uf:_pv('pac-uf').toUpperCase(),
+    parceriaId: _pv('pac-mod') === 'Parceria' ? _pv('pac-parc') : '', parceriaNome: _pv('pac-mod') === 'Parceria' ? parcNomeSel('pac-parc') : '',
     modalidade:_pv('pac-mod'), repasseTipo: _pv('pac-mod') === 'Parceria' ? _pv('pac-rep-tipo') : '', repassePct: _pv('pac-mod') === 'Parceria' && _pv('pac-rep-tipo') === 'percentual' ? (parseFloat(_pv('pac-rep-pct')) || 0) : 0, valorInformado: parseFloat(_pv('pac-valor')) || 0, obs:_pv('pac-obs'), ativo:_pv('pac-ativo') !== '0', updatedAt:FV.serverTimestamp()};
   // Histórico de Parceria: trocar para Particular fecha o período e mantém os atendimentos antigos nos repasses
   { const ant = id ? _pacs.find(x => x.id === id) : null, hoje = toDateStrLocal(new Date());
@@ -13071,6 +13218,7 @@ function agpAbrir(idOcc, pre) {
     document.getElementById('agp-data').disabled = false;
     { const h = document.getElementById('agp-data-hint'); if(h) { h.style.display = serie ? '' : 'none'; h.textContent = serie ? 'Mudar a data remarca somente esta sessão. A série semanal continua igual.' : ''; } }
     set('agp-pac', a?.pacienteId); set('agp-cons', a?.consultorio); set('agp-st', ef?.status || 'Aguardando confirmação');
+    { const p = _pacs.find(x => x.id === a?.pacienteId), o = a && a.parceriaId !== undefined ? a : p; parcFill('agp-parc', o?.parceriaId, o?.parceriaNome); }
     set('agp-rec', a?.recorrencia || ''); set('agp-rec-ate', a?.recorrenteAte); set('agp-rec-qtd', '');
     { const dB = a ? a.data : _pv('agp-data'); agpSetDias(a?.diasSemana?.length ? a.diasSemana : (dB ? [new Date(dB + 'T12:00:00').getDay()] : [])); }
     agpDataParaQtd();
@@ -13130,7 +13278,7 @@ function agpDataParaQtd() {
   for(let i = 0; i < 4000 && toDateStrLocal(d) <= ate; i++, d.setDate(d.getDate()+1)) if(dias.includes(d.getDay())) c++;
   el.value = c;
 }
-function agpPacChange() { const p = _pacs.find(x => x.id === _pv('agp-pac')); if(p && !_pv('agp-valor')) document.getElementById('agp-valor').value = p.valorInformado || ''; }
+function agpPacChange() { const p = _pacs.find(x => x.id === _pv('agp-pac')); parcFill('agp-parc', p?.parceriaId, p?.parceriaNome); if(p && !_pv('agp-valor')) document.getElementById('agp-valor').value = p.valorInformado || ''; }
 function agpVerPac() { const id = _pv('agp-pac'); closeModal('agp'); showPage('pacientes', document.querySelector("[onclick*=\"'pacientes'\"]")); setTimeout(() => pacEditar(id), 400); }
 async function agpSalvar() {
   const id = _pv('agp-edit-id'), occ = _pv('agp-occ'), pacId = _pv('agp-pac'), ini = _pv('agp-ini'), fim = _pv('agp-fim'), cons = _pv('agp-cons'), st = _pv('agp-st');
@@ -13168,7 +13316,7 @@ async function agpSalvar() {
     if(av.length && !confirm('Conflito de horário:\n• ' + av.slice(0,4).join('\n• ') + '\n\nDeseja agendar mesmo assim?')) return;
   }
   const FV = firebase.firestore.FieldValue, agora = new Date().toISOString();
-  const dados = {pacienteId:pacId, pacienteNome:pac.nome, profId, profNome, data, inicio:ini, fim, consultorio:cons, valorInformado:parseFloat(_pv('agp-valor'))||0, obs:_pv('agp-obs'), recorrencia:rec, recorrenteAte:ate, qtdSessoes: rec === 'semanal' ? (parseInt(_pv('agp-rec-qtd')) || 0) : 0, diasSemana: rec === 'semanal' ? agpDiasEfetivos() : [], updatedAt:FV.serverTimestamp()};
+  const dados = {parceriaId:_pv('agp-parc'), parceriaNome:parcNomeSel('agp-parc'), pacienteId:pacId, pacienteNome:pac.nome, profId, profNome, data, inicio:ini, fim, consultorio:cons, valorInformado:parseFloat(_pv('agp-valor'))||0, obs:_pv('agp-obs'), recorrencia:rec, recorrenteAte:ate, qtdSessoes: rec === 'semanal' ? (parseInt(_pv('agp-rec-qtd')) || 0) : 0, diasSemana: rec === 'semanal' ? agpDiasEfetivos() : [], updatedAt:FV.serverTimestamp()};
   if(serieEd) dados.ocorrencias = {[agpKey(occ)]:{status:st}}; else dados.status = st;
   try {
     if(antigo) {
@@ -13210,7 +13358,7 @@ async function agpMoverOcorrencia(antigo, occ, novaData, v) {
       if(av.length && !confirm(`Conflito de horário em ${_brD(novaData)}:\n• ` + av.slice(0,4).join('\n• ') + '\n\nDeseja remarcar mesmo assim?')) return;
     }
     const agora = new Date().toISOString();
-    const dados = {pacienteId:v.pac.id, pacienteNome:v.pac.nome, profId:v.profId, profNome:v.profNome, data:novaData, inicio:v.ini, fim:v.fim, consultorio:v.cons,
+    const dados = {parceriaId:_pv('agp-parc'), parceriaNome:parcNomeSel('agp-parc'), pacienteId:v.pac.id, pacienteNome:v.pac.nome, profId:v.profId, profNome:v.profNome, data:novaData, inicio:v.ini, fim:v.fim, consultorio:v.cons,
       valorInformado:parseFloat(_pv('agp-valor'))||0, obs:_pv('agp-obs'), recorrencia:'', recorrenteAte:'', qtdSessoes:0, diasSemana:[], status:v.st,
       serieOrigemId:antigo.id, ocorrenciaOriginal:occ, createdAt:FV.serverTimestamp(), updatedAt:FV.serverTimestamp(),
       historico:[{em:agora, acao:`Sessão de ${_brD(occ)} remarcada para ${_brD(novaData)}`, por:_quem()}]};
@@ -13373,10 +13521,16 @@ function repRender() {
   }
   repHistRender();
 }
+// Pagamentos antigos não guardavam o status: consulta o atendimento de origem
+function repEhFalta(i) {
+  if(i.status) return i.status === 'Falta';
+  const [id, ds] = String(i.k||'').split('|'), a = _repAgs.find(x => x.id === id);
+  return !!(a && ds && agpExpandir(a, ds, ds)[0]?.status === 'Falta');
+}
 function repHistRender() {
   const ini = _pv('rep-f-ini'), fim = _pv('rep-f-fim'), fp = _pv('rep-f-prof');
   const lista = _repPags.filter(g => (!fp || (g.profKey || g.profId || ('n:' + (g.profNome||''))) === fp) && ((g.dataPagamento >= ini && g.dataPagamento <= fim) || (g.itens || []).some(i => i.data >= ini && i.data <= fim))).sort((a,b) => (b.dataPagamento||'').localeCompare(a.dataPagamento||''));
-  document.getElementById('rep-hist').innerHTML = lista.length ? lista.map(g => `<details class="card" style="margin-bottom:.5rem;padding:.7rem 1rem"><summary style="cursor:pointer;font-size:.84rem"><b>${_brD(g.dataPagamento)}</b> · ${escH(g.profNome||'—')} · ${(g.itens||[]).length} sessão(ões) · <b>${_brMoeda(g.total)}</b>${g.obs?' · <span class="est-sub">'+escH(g.obs)+'</span>':''}</summary><div style="margin-top:.5rem;font-size:.8rem">${(g.itens||[]).map(i => `<div style="display:flex;justify-content:space-between;padding:2px 0;border-top:1px solid var(--border)"><span>${_brD(i.data)} · ${escH(i.pacienteNome||'—')}</span><span>${_brMoeda(i.valor)}</span></div>`).join('')}<div class="est-sub" style="margin-top:.4rem">Registrado por ${escH(g.criadoPor||'—')}</div><button class="btn btn-secondary btn-sm" style="margin-top:.5rem;color:#b91c1c" data-g="${g.id}" onclick="repEstornar(this.dataset.g)">Estornar pagamento</button></div></details>`).join('') : '<div style="font-size:.82rem;color:var(--text-lighter)">Nenhum pagamento registrado neste período.</div>';
+  document.getElementById('rep-hist').innerHTML = lista.length ? lista.map(g => `<details class="card" style="margin-bottom:.5rem;padding:.7rem 1rem"><summary style="cursor:pointer;font-size:.84rem"><b>${_brD(g.dataPagamento)}</b> · ${escH(g.profNome||'—')} · ${(g.itens||[]).length} sessão(ões) · <b>${_brMoeda(g.total)}</b>${g.obs?' · <span class="est-sub">'+escH(g.obs)+'</span>':''}</summary><div style="margin-top:.5rem;font-size:.8rem">${(g.itens||[]).map(i => `<div style="display:flex;justify-content:space-between;padding:2px 0;border-top:1px solid var(--border)"><span>${_brD(i.data)} · ${escH(i.pacienteNome||'—')}${repEhFalta(i) ? ' <span class="badge badge-danger falta-tag">FALTA</span>' : ''}</span><span>${_brMoeda(i.valor)}</span></div>`).join('')}<div class="est-sub" style="margin-top:.4rem">Registrado por ${escH(g.criadoPor||'—')}</div><button class="btn btn-secondary btn-sm" style="margin-top:.5rem;color:#b91c1c" data-g="${g.id}" onclick="repEstornar(this.dataset.g)">Estornar pagamento</button></div></details>`).join('') : '<div style="font-size:.82rem;color:var(--text-lighter)">Nenhum pagamento registrado neste período.</div>';
 }
 function repAbrirPag(profKey) {
   const itens = _repLista.filter(x => x.profKey === profKey && repPagavel(x) && !_repDesm.has(x.k));
@@ -13406,7 +13560,7 @@ async function repConfirmarPag() {
     // Reconfere no banco para não pagar duas vezes a mesma sessão (outro aparelho/aba)
     const fresh = (await db.collection('pagamentosParceiros').get()).docs.flatMap(d => (d.data().itens || []).map(i => i.k));
     if(_repTmp.itens.some(x => fresh.includes(x.k))) { showToast('Alguma sessão já foi paga. Atualizando...','error'); closeModal('rep-pag'); await loadRepasses(); return; }
-    const itens = _repTmp.itens.map(x => ({k:x.k, pacienteNome:x.paciente, data:x.data, inicio:x.inicio, valor:x.valor, valorSessao:x.valorSessao, pct:x.pct}));
+    const itens = _repTmp.itens.map(x => ({k:x.k, pacienteNome:x.paciente, data:x.data, inicio:x.inicio, valor:x.valor, valorSessao:x.valorSessao, pct:x.pct, status:x.status}));
     const pagRef = await db.collection('pagamentosParceiros').add({profKey:_repTmp.profKey, profId:_repTmp.profId, profNome:_repTmp.profNome, dataPagamento:data, total:_repTmp.total, qtd:itens.length, periodoIni:_pv('rep-f-ini'), periodoFim:_pv('rep-f-fim'), itens, obs:_pv('rep-pag-obs'), criadoPor:_quem(), createdAt:firebase.firestore.FieldValue.serverTimestamp()});
     // Parte retida pela clínica (valor da sessão − repasse ao profissional) entra como receita já baixada,
     // com a origem gravada (repasse, profissional e atendimentos) para rastreio.
