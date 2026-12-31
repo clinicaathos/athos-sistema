@@ -1028,7 +1028,7 @@ body.dark .est-table tr:hover td{background:rgba(255,255,255,.03);}
             <div class="fin-tab active" onclick="showFinTab('rec',this)">Contas a Receber</div>
             <div class="fin-tab" onclick="showFinTab('desp',this)">Contas a Pagar</div>
             <div class="fin-tab" onclick="showFinTab('mov',this)"><svg class="ic ic-sm" viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg> Movimentação</div>
-            <div class="fin-tab" onclick="showFinTab('prev',this)"><svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M3 3v18h18M18 9v8M13 5v12M8 13v4"/></svg> Previsão próx. mês</div>
+            <div class="fin-tab" onclick="showFinTab('prev',this)"><svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M3 3v18h18M18 9v8M13 5v12M8 13v4"/></svg> Previsão</div>
           </div>
           <div class="fin-content active" id="fin-rec" style="padding:0 1.25rem 1.25rem">
             <div style="font-size:.72rem;color:var(--text-lighter);margin-bottom:.5rem;margin-top:.25rem">💡 Clique no nome para editar · Clique no status para alterar · No celular, deslize para pagar</div>
@@ -1126,6 +1126,8 @@ body.dark .est-table tr:hover td{background:rgba(255,255,255,.03);}
           </div>
           <div class="fin-content" id="fin-prev" style="padding:0 1.25rem 1.25rem">
             <div style="font-size:.72rem;color:var(--text-lighter);margin-bottom:.875rem;margin-top:.25rem"><svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M3 3v18h18M18 9v8M13 5v12M8 13v4"/></svg> Projeção automática baseada nos contratos e despesas fixas cadastrados</div>
+            <select class="form-select" id="prev-mes" onchange="renderPrevisao()" style="max-width:220px;margin-bottom:.75rem" aria-label="Mês da previsão"></select>
+            <div id="prev-avisos"></div>
             <div class="prev-grid" id="prev-cards"></div>
             <div style="font-size:.75rem;font-weight:600;color:var(--text-light);text-transform:uppercase;letter-spacing:.06em;margin:.875rem 0 .5rem">Receitas previstas por profissional</div>
             <div class="card" style="padding:.875rem 1.25rem" id="prev-receitas"></div>
@@ -4659,19 +4661,81 @@ function _renderDespesasData(despesas) {
   initSwipe();
 }
 
+// Locações e mensalidades que ainda não viraram lançamento no mês consultado.
+// recs = TODOS os lançamentos do mês (pagos inclusive), para não contar em dobro.
+function projetarReceitasMes(ano, mes, locs, profs, recs) {
+  const p2 = n => String(n).padStart(2,'0');
+  const comp = `${ano}-${p2(mes+1)}`;
+  const ult = new Date(ano, mes+1, 0).getDate();
+  const ini = `${comp}-01`, fim = `${comp}-${p2(ult)}`;
+  const porId = Object.fromEntries(profs.map(p => [p.id, p]));
+  const geradas = new Set(recs.filter(r => r.origemLocacaoId).map(r => `${r.origemLocacaoId}_${r.vencimento}`));
+  const itens = [], avisos = [];
+  locs.forEach(l => {
+    if(!l.recorrencia || l.recorrencia === 'Apenas este horário' || l.vinculo === 'Voucher') return;
+    const prof = porId[l.profId], nome = prof?.nome || 'Profissional';
+    if(prof?.status === 'Inativo') return;
+    if((l.dataFim && l.dataFim < ini) || !l.dataInicio || l.dataInicio > fim) return;
+    if(!l.diaVencimento) { avisos.push(`${nome} (${l.vinculo}): sem dia de vencimento`); return; }
+    const venc = `${comp}-${p2(Math.min(l.diaVencimento, ult))}`;
+    if(l.divididaEm && l.dataFim && venc > l.dataFim) return;
+    if(prof?.contratoInicio && comp < prof.contratoInicio.slice(0,7)) return;
+    const d = new Date(l.dataInicio + 'T12:00:00');
+    const primeiro = new Date(d.getFullYear(), d.getMonth() + (d.getDate() > l.diaVencimento ? 1 : 0), 1);
+    if(new Date(ano, mes, 1) < primeiro) return;
+    if(Array.isArray(l.vencimentosCancelados) && l.vencimentosCancelados.includes(venc)) return;
+    if([l.id, ...(l.locacoesAnteriores || [])].some(id => geradas.has(`${id}_${venc}`))) return;
+    if(parseFloat(l.desconto) > 0 && !l.descontoInicio && !l.descontoFim) avisos.push(`${nome} (${l.vinculo}): desconto sem período, segue aplicado`);
+    const calc = calcularValorLocacaoNaData(l, venc);
+    if(!(parseFloat(calc.valor) > 0)) {
+      if(!(parseFloat(l.desconto) >= 100 && parseFloat(calc.desconto) >= 100)) avisos.push(`${nome} (${l.vinculo}): sem valor cadastrado`);
+      return;
+    }
+    itens.push({profissional: nome, categoria: classificarReceitaLocacao(l.vinculo).categoria, vencimento: venc, valor: calc.valor, origemLocacaoId: l.id, _prevista: true});
+  });
+  profs.forEach(p => {
+    if(p.vinculo !== MP_VINCULO || p.status === 'Inativo') return;
+    const cfg = mpCfg(p);
+    if(!(cfg.mensalidade > 0)) return;
+    const dia = parseInt(p.vencLocacao) || 15;
+    const entrada = String(p.contratoInicio || p.mpEntradaEm || p.mpDesde || '');
+    // competência do próprio mês e a anterior (1º vencimento pode ser empurrado)
+    [0, -1].forEach(off => {
+      const c = new Date(ano, mes + off, 1);
+      const cc = `${c.getFullYear()}-${p2(c.getMonth()+1)}`;
+      if(entrada && cc < entrada.slice(0,7)) return;
+      const empurra = entrada.slice(0,7) === cc && (parseInt(entrada.slice(8,10)) || 1) > dia;
+      if(empurra !== (off === -1)) return;
+      if(p.mpMeses && p.mpMeses[cc]) return;
+      const venc = `${comp}-${p2(Math.min(dia, ult))}`;
+      if(recs.some(r => r.origemMembroParceiro === p.id && r.vencimento === venc) || itens.some(i => i.mp === p.id)) return;
+      itens.push({profissional: p.nome || 'Profissional', categoria: 'Fixa', vencimento: venc, valor: cfg.mensalidade.toFixed(2), _prevista: true, mp: p.id});
+    });
+  });
+  return {itens, avisos};
+}
+
 async function renderPrevisao() {
   const hoje = new Date();
   const _hj = hoje;
   const hojeStrPrev = `${_hj.getFullYear()}-${String(_hj.getMonth()+1).padStart(2,'0')}-${String(_hj.getDate()).padStart(2,'0')}`;
 
   // Próximo mês: início e fim
-  const proxMesNum = (hoje.getMonth() + 1) % 12;
-  const proxAnoNum = hoje.getMonth() === 11 ? hoje.getFullYear() + 1 : hoje.getFullYear();
+  const avanco = parseInt(document.getElementById('prev-mes')?.value) || 1;
+  const alvo = new Date(hoje.getFullYear(), hoje.getMonth() + avanco, 1);
+  const proxMesNum = alvo.getMonth();
+  const proxAnoNum = alvo.getFullYear();
   const proxMesInicio = `${proxAnoNum}-${String(proxMesNum + 1).padStart(2,'0')}-01`;
   const ultimoDia = new Date(proxAnoNum, proxMesNum + 1, 0).getDate();
   const proxMesFim = `${proxAnoNum}-${String(proxMesNum + 1).padStart(2,'0')}-${ultimoDia}`;
   const meses = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
   const proxMesLabel = `${meses[proxMesNum]} ${proxAnoNum}`;
+
+  const selMes = document.getElementById('prev-mes');
+  if(selMes && !selMes.options.length) selMes.innerHTML = Array.from({length:12}, (_, i) => {
+    const m = new Date(hoje.getFullYear(), hoje.getMonth() + i + 1, 1);
+    return `<option value="${i+1}">${meses[m.getMonth()]} ${m.getFullYear()}</option>`;
+  }).join('');
 
   // Loading state
   document.getElementById('prev-cards').innerHTML = `<div style="padding:.5rem 0">${skelList(3)}</div>`;
@@ -4688,35 +4752,14 @@ async function renderPrevisao() {
       .map(d => ({id: d.id, ...d.data()}))
       .filter(r => r.status !== 'Pago');
 
-    // ── RECEITAS PROJETADAS DE LOCAÇÕES RECORRENTES ──
-    // A geração automática (gerarLancamentosLocacoesMensais) só cria o
-    // lançamento do MÊS VIGENTE — o do próximo mês só passa a existir quando
-    // o mês chegar. Sem isso, a previsão ignorava receita certa de locações
-    // recorrentes ativas (ex: agendamentos/turnos fixos de profissionais) que
-    // ainda não tinham o lançamento do próximo mês gerado.
-    const locSnap = await db.collection('locacoes').get();
-    const jaGeradas = new Set(recFuturas.filter(r => r.origemLocacaoId).map(r => `${r.origemLocacaoId}_${r.vencimento}`));
-    const locacoesPrevistas = [];
-    locSnap.docs.forEach(doc => {
-      const l = { id: doc.id, ...doc.data() };
-      if(!l.recorrencia || l.recorrencia === 'Apenas este horário') return;
-      if(!l.diaVencimento || !l.valorLancamento || parseFloat(l.valorLancamento) <= 0) return;
-      if(l.dataFim && l.dataFim < proxMesInicio) return; // encerrada antes do próximo mês
-      if(l.dataInicio && l.dataInicio > proxMesFim) return; // ainda não começou
-      const dia = Math.min(l.diaVencimento, ultimoDia);
-      const vencStr = `${proxAnoNum}-${String(proxMesNum + 1).padStart(2,'0')}-${String(dia).padStart(2,'0')}`;
-      if(Array.isArray(l.vencimentosCancelados) && l.vencimentosCancelados.includes(vencStr)) return;
-      if(jaGeradas.has(`${l.id}_${vencStr}`)) return; // já existe lançamento gerado para este mês
-      const prof = profissionaisCache.find(p => p.id === l.profId);
-      locacoesPrevistas.push({
-        profissional: prof?.nome || 'Profissional',
-        categoria: (classificarReceitaLocacao(l.vinculo) || {categoria:'Locação'}).categoria,
-        vencimento: vencStr,
-        valor: l.valorLancamento,
-        origemLocacaoId: l.id,
-        _prevista: true
-      });
-    });
+    // ── RECEITAS PROJETADAS (locações recorrentes e Membro Parceiro) ──
+    const [locSnap, profSnap] = await Promise.all([db.collection('locacoes').get(), db.collection('profissionais').get()]);
+    const {itens: locacoesPrevistas, avisos} = projetarReceitasMes(proxAnoNum, proxMesNum,
+      locSnap.docs.map(d => ({id: d.id, ...d.data()})),
+      profSnap.docs.map(d => ({id: d.id, ...d.data()})),
+      recSnap.docs.map(d => d.data()));
+    const elAv = document.getElementById('prev-avisos');
+    if(elAv) elAv.innerHTML = avisos.length ? `<div class="card" style="padding:.75rem 1rem;margin-bottom:.75rem;font-size:.78rem"><b>Contratos para conferir</b><br>${avisos.map(escH).join('<br>')}</div>` : '';
     const recFuturasCompletas = [...recFuturas, ...locacoesPrevistas];
     const recPrev = recFuturasCompletas.reduce((s, r) => s + (parseMoney(r.valor) || 0), 0);
 
@@ -6286,7 +6329,7 @@ function classificarReceitaLocacao(vinculo) {
 }
 
 async function gerarLancamentoLocacao(locacao, vencimentoStr) {
-  if(!locacao.valorLancamento || parseFloat(locacao.valorLancamento) <= 0) return; // sem valor cadastrado, não gera
+  if(locacao.valorLancamento == null) return; // sem valor cadastrado, não gera
 
   let venc = vencimentoStr;
   if(!venc) {
@@ -6332,6 +6375,7 @@ async function gerarLancamentoLocacao(locacao, vencimentoStr) {
 
   // Desconto só vale dentro do período de vigência; fora dele, cobra o valor cheio
   const calcVal = calcularValorLocacaoNaData(locacao, venc);
+  if(!(parseFloat(calcVal.valor) > 0)) return;
   await db.collection('receitas').add({
     profissional: prof?.nome || 'Profissional',
     profId: locacao.profId,
@@ -7527,7 +7571,37 @@ function parcChipsSync() {
   const el = document.getElementById('parc-chips');
   if(!el) return;
   const sel = _parcSel.map(s => s.toLowerCase());
-  el.innerHTML = parcCatalogo().map(s => `<button type="button" class="qf-btn${sel.includes(s.toLowerCase()) ? ' active' : ''}" data-esp="${escH(s)}" onclick="parcToggleServico(this.dataset.esp)">${escH(s)}</button>`).join('');
+  const padrao = PARC_SUGESTOES.map(s => s.toLowerCase());
+  el.innerHTML = parcCatalogo().map(s => {
+    const chip = `<button type="button" class="qf-btn${sel.includes(s.toLowerCase()) ? ' active' : ''}" data-esp="${escH(s)}" onclick="parcToggleServico(this.dataset.esp)">${escH(s)}</button>`;
+    if(padrao.includes(s.toLowerCase())) return chip;
+    return `<span style="display:inline-flex;align-items:center;gap:1px">${chip}<button type="button" class="qf-btn" data-esp="${escH(s)}" title="Excluir especialidade" aria-label="Excluir ${escH(s)}" style="color:var(--danger)" onclick="parcExcluirEspecialidade(this.dataset.esp)">×</button></span>`;
+  }).join('');
+}
+async function parcExcluirEspecialidade(nome) {
+  const k = nome.toLowerCase();
+  const igual = x => String(x || '').trim().toLowerCase() === k;
+  const atual = document.getElementById('parc-edit-id').value;
+  const emUso = _parcs.filter(p => p.id !== atual && (p.servicos || []).some(igual));
+  if(emUso.length) { alert(`"${nome}" não pode ser excluída porque está em uso em:\n• ${emUso.map(p => p.empresa || 'Sem nome').join('\n• ')}\n\nDesmarque-a nessas parcerias, salve e tente de novo.`); return; }
+  const salva = _parcs.find(p => p.id === atual);
+  if(salva && (salva.servicos || []).some(igual)) {
+    _parcSel = _parcSel.filter(x => !igual(x));
+    parcChipsSync();
+    parcValoresRender();
+    alert(`"${nome}" foi desmarcada. Salve a parceria e, ao reabri-la, clique no × para excluir de vez.`);
+    return;
+  }
+  if(!confirm(`Excluir a especialidade "${nome}" da lista? Essa alteração é gravada no banco de dados.`)) return;
+  const anterior = _parcCustom;
+  _parcCustom = _parcCustom.filter(x => !igual(x));
+  try {
+    await db.collection('config').doc('parcEspecialidades').set({lista: _parcCustom, updatedAt: firebase.firestore.FieldValue.serverTimestamp()}, {merge:true});
+  } catch(e) { console.error(e); _parcCustom = anterior; showToast('Não foi possível excluir a especialidade.', 'error'); return; }
+  _parcSel = _parcSel.filter(x => !igual(x));
+  parcChipsSync();
+  parcValoresRender();
+  showToast('Especialidade excluída.', 'success');
 }
 function parcToggleServico(nome) {
   const k = nome.toLowerCase();
